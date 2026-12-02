@@ -211,10 +211,13 @@ async function cargarCambios(){
   catch(e){S.cambios=[];S.estado='⚠ No se pudo cargar el registro: '+e.message}
   render();
 }
-async function update(f,cambio){
+let cola=Promise.resolve(); // los guardados van uno detrás de otro: sin choques ni reintentos
+const update=(f,cambio)=>{const p=cola.then(()=>actualizar(f,cambio));cola=p.catch(()=>{});return p};
+async function actualizar(f,cambio){
   for(let i=0;i<3;i++){
-    let r=await gh('GET',`${API}/git/ref/heads/${CFG.branch}`);if(!r.ok)throw errGh(r.status);
-    const head=(await r.json()).object.sha;
+    let r,head;
+    if(C.head&&C.tree&&C.datos)head=C.head; // caché válida: si alguien guardó antes, el PATCH falla y se reintenta
+    else{r=await gh('GET',`${API}/git/ref/heads/${CFG.branch}`);if(!r.ok)throw errGh(r.status);head=(await r.json()).object.sha}
     let baseTree,actual;
     if(head===C.head&&C.tree&&C.datos){baseTree=C.tree;actual=C.datos}
     else{r=await gh('GET',`${API}/git/commits/${head}`);if(!r.ok)throw errGh(r.status);
@@ -247,19 +250,19 @@ const esJefe=()=>S.datos&&S.jefe&&S.datos.jefes.some(j=>j.nombre===S.jefe);
 async function refrescar(){
   if(!token){render();return}
   S.estado='Sincronizando…';render();
-  try{S.datos=await cargar(CFG.branch);S.estado='✔ Actualizado'}catch(e){S.estado=S.datos?'Sin conexión · mostrando últimos datos':'⚠ '+e.message}
+  try{const nd=await cargar(CFG.branch);if(pend==0)S.datos=nd;S.estado='✔ Actualizado'}catch(e){S.estado=S.datos?'Sin conexión · mostrando últimos datos':'⚠ '+e.message}
   render();auto();
 }
 async function editar(f,texto,silencioso,quien){
-  const prev=S.datos;let cambio=null;
+  const prev=S.datos;let cambio=null;pend++;
   if(texto){const n=new Date();cambio={cuando:iso(n.getFullYear(),n.getMonth()+1,n.getDate())+'T'+pad(n.getHours())+':'+pad(n.getMinutes()),quien:quien||S.jefe||'Sin identificar',texto,creado:n.getTime()}}
   S.datos=normalizar(f(clone(S.datos)));S.estado='Guardando…';render();
-  try{S.datos=await update(f,cambio);if(silencioso)fallosAuto=0;if(cambio&&S.cambios)S.cambios=[cambio,...S.cambios];S.estado=silencioso?'✔ Rueda avanzada automáticamente':'✔ Guardado para todos'}
-  catch(e){S.datos=prev;if(silencioso)fallosAuto++;S.estado='⚠ No se guardó: '+e.message;if(!silencioso)alert('No se guardó: '+e.message)}
-  render();
+  try{const res=await update(f,cambio);if(pend<=1)S.datos=res;if(silencioso)fallosAuto=0;if(cambio&&S.cambios)S.cambios=[cambio,...S.cambios];S.estado=silencioso?'✔ Rueda avanzada automáticamente':'✔ Guardado para todos'}
+  catch(e){if(pend<=1)S.datos=prev;else refrescar();if(silencioso)fallosAuto++;S.estado='⚠ No se guardó: '+e.message;if(!silencioso)alert('No se guardó: '+e.message)}
+  pend--;render();
 }
 /* Modo automático: al terminar un turno, quien lo cubría pasa al final (lo aplica el primer móvil que lo vea). */
-let fallosAuto=0;
+let fallosAuto=0,pend=0;
 function auto(){
   if(!S.datos||fallosAuto>=3||!S.datos.servicios.some(s=>s.automatico))return;
   const a=ahoraAhora(),n=avanzarAuto(a)(S.datos);

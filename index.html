@@ -116,6 +116,7 @@ const guardarMiembro=m=>d=>{d=clone(d);const i=d.miembros.findIndex(x=>x.id===m.
 const cambiarMiembro=(id,fn)=>d=>{d=clone(d);const m=mi(d,id);if(!m)return d;d.miembros[d.miembros.indexOf(m)]=fn({...m,ausencias:[...(m.ausencias||[])]});return d};
 // ───────── ausencias y servicios extra ─────────
 const HOYNO='Hoy no está';
+const corto=m=>(m.alias||'').trim()||m.nombre.split(' ')[0]; // nombre corto (ej. Toledano)
 const ausenteEl=(m,f)=>(m.ausencias||[]).find(a=>f>=a.desde&&f<=a.hasta)||null;
 /* A quien le toca = primero de la rueda que NO está ausente ese día (los ausentes conservan su sitio). */
 const quienToca=(d,sid,f)=>(d.ruedas[sid]||[]).map(id=>mi(d,id)).filter(Boolean).find(m=>!ausenteEl(m,f))||null;
@@ -278,9 +279,9 @@ function vistaRueda(d,s,jefe){
   const hoyI=isoA(ahoraAhora()),toca=quienToca(d,s.id,hoyI),cab=rueda[0];
   let h=selector(d,s);
   if(cubre)h+=`<div class="big fijo"><small>${esc(s.icono)} ${esc(s.nombre)}</small><small><b>TITULAR FIJO · hoy cubre</b></small><span class="n">${esc(fijo.nombre)}</span></div>`;
-  else{const tit=fijo?esc(fijo.nombre.split(' ')[0])+' no está · LE TOCA A':(cab&&toca&&cab.id!==toca.id?esc(cab.nombre.split(' ')[0])+' ausente · LE TOCA A':'LE TOCA A');
+  else{const tit=fijo?esc(corto(fijo))+' no está · LE TOCA A':(cab&&toca&&cab.id!==toca.id?esc(corto(cab))+' ausente · LE TOCA A':'LE TOCA A');
     h+=`<div class="big"><small>${esc(s.icono)} ${esc(s.nombre)}</small><small><b>${tit}</b></small><span class="n">${esc(toca?.nombre||(rueda.length?'Todos ausentes':'Nadie en la rueda'))}</span></div>`}
-  if(fijo&&jefe)h+=`<div class="card row"><span style="flex:1">${esc(fijo.nombre.split(' ')[0])} está disponible</span><input type="checkbox" style="width:24px;height:24px;margin:0" ${s.fijoPresente?'checked':''} data-a="fijo"></div>`;
+  if(fijo&&jefe)h+=`<div class="card row"><span style="flex:1">${esc(corto(fijo))} está disponible</span><input type="checkbox" style="width:24px;height:24px;margin:0" ${s.fijoPresente?'checked':''} data-a="fijo"></div>`;
   if(s.automatico)h+=autoInfo(d,s,rueda); // el interruptor está en AJUSTES
   if(jefe&&!s.automatico&&!cubre&&toca)h+=`<button class="btn" data-a="reg" data-id="${toca.id}">✔ SERVICIO CUBIERTO</button>`;
   h+=`<h2>${cubre?'Suplentes si falta el titular':'Orden de la rueda'}</h2>`;
@@ -373,9 +374,9 @@ function dlgLogin(){
   el.addEventListener('click',e=>{const k=e.target.dataset?.j;if(k!=null){eleg=+k;el.querySelectorAll('[data-j]').forEach(b=>b.classList.toggle('on',b.dataset.j===k))}});
 }
 function dlgMiembro(m){
-  modal(`<h3>${m.nombre?'Editar':'Nuevo'} miembro</h3>Nombre<input id="n" value="${esc(m.nombre)}">Categoría<input id="r" value="${esc(m.rol)}">`,el=>{
-    const n=q(el,'n').value.trim();if(!n)return false;const rol=q(el,'r').value.trim();
-    editar(S.datos.miembros.some(x=>x.id===m.id)?cambiarMiembro(m.id,x=>({...x,nombre:n,rol})):guardarMiembro({...m,nombre:n,rol}))});
+  modal(`<h3>${m.nombre?'Editar':'Nuevo'} miembro</h3>Nombre<input id="n" value="${esc(m.nombre)}">Categoría<input id="r" value="${esc(m.rol)}">Nombre corto (opcional, ej. Toledano)<input id="al" value="${esc(m.alias||'')}">`,el=>{
+    const n=q(el,'n').value.trim();if(!n)return false;const rol=q(el,'r').value.trim(),alias=q(el,'al').value.trim();
+    editar(S.datos.miembros.some(x=>x.id===m.id)?cambiarMiembro(m.id,x=>({...x,nombre:n,rol,alias})):guardarMiembro({...m,nombre:n,rol,alias}))});
 }
 /* Servicio extra: lo cubre alguien ajeno a la rueda. Queda registrado y NO mueve la rueda. */
 function dlgExtra(){
@@ -396,7 +397,7 @@ function dlgExtra(){
 }
 function dlgAusencia(mid){
   const d=S.datos,m=mi(d,mid),t=new Date(),f=iso(t.getFullYear(),t.getMonth()+1,t.getDate());let motivo='Vacaciones';
-  const el=modal(`<h3>Ausencia de ${esc(m.nombre.split(' ')[0])}</h3><div class="sub">Mientras esté ausente se salta su turno y conserva su sitio en la rueda.</div>
+  const el=modal(`<h3>Ausencia de ${esc(corto(m))}</h3><div class="sub">Mientras esté ausente se salta su turno y conserva su sitio en la rueda.</div>
   <div class="chips">${['Vacaciones','Permiso','Baja','Curso','Otro'].map(x=>`<button class="chip ${x===motivo?'on':''}" data-mo="${x}">${x}</button>`).join('')}</div>
   Desde<input id="d" type="date" value="${f}">Hasta (incluido)<input id="h" type="date" value="${f}"><div class="err" id="e"></div>`,el=>{
     const dv=q(el,'d').value,hv=q(el,'h').value;if(!dv||!hv||hv<dv){q(el,'e').textContent='Revisa las fechas';return false}

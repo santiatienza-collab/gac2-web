@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rueda de Servicios</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rueda">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#052E57">
+<style>
+:root{--navy:#052E57;--navy2:#2A4A7F;--red:#C8102E;--yel:#F2D230;--green:#2E9E4F;--bg:#F3F5F8;--gray:#8A94A6}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:#1b1f27;font:16px -apple-system,system-ui,Segoe UI,Roboto,sans-serif;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{background:var(--navy);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:5}
+header .t{flex:1}
+header h1{margin:0;color:#fff;font-size:20px;font-weight:900;font-style:italic;letter-spacing:1px}
+header small{color:#fff;font-size:12px;opacity:.9}
+header button{background:none;border:0;color:#fff;font-size:15px;padding:8px}
+.flag{position:sticky;top:0;z-index:4}.flag i{display:block;background:var(--red);height:4px}.flag i.y{background:var(--yel);height:8px}
+main{padding:16px;max-width:640px;margin:0 auto}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--navy);display:flex;padding:6px 0 calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav button{flex:1;background:none;border:0;color:#fff;font-size:12px;padding:4px 0;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button span{font-size:20px}nav button.on{color:var(--yel);font-weight:700}
+.card{background:#fff;border-radius:14px;padding:12px 14px;margin-bottom:10px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.sel{display:flex;gap:10px;margin-bottom:12px}
+.sel button{flex:1;border:0;border-radius:16px;background:#fff;padding:12px 4px;color:var(--navy);font-weight:900;font-size:14px}
+.sel button.on{background:var(--navy);color:var(--yel)}.sel button b{display:block;font-size:26px}
+.big{border-radius:20px;text-align:center;padding:20px;margin-bottom:12px;background:var(--navy);color:var(--yel)}
+.big.fijo{background:var(--navy2)}
+.big small{display:block;font-size:13px}.big .n{display:block;margin-top:8px;color:#fff;font-size:26px;font-weight:900;font-style:italic;text-transform:uppercase;line-height:1.15}
+.btn{display:block;width:100%;border:0;border-radius:16px;padding:16px;font-size:18px;font-weight:900;letter-spacing:1px;color:#fff;background:var(--green);margin-bottom:12px}
+.btn.o{background:#fff;color:var(--navy);border:1px solid #cfd6e2;font-size:15px;font-weight:700;letter-spacing:0;padding:12px;margin:10px 0 0}
+h2{margin:16px 0 8px;color:var(--navy);font-size:18px;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:1px}
+.row{display:flex;align-items:center;gap:12px}
+.row.first{background:#FFF3C4;outline:2px solid var(--red)}
+.circ{width:36px;height:36px;border-radius:50%;background:var(--navy);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.sub{font-size:12px;color:var(--gray)}
+.amb{background:#FFF1D6}.amb .sub{color:#B26A00}
+.link{background:none;border:0;color:var(--navy);font-weight:700;padding:6px}
+.link.d{color:#B3261E}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0}
+.chip{border:1px solid #cfd6e2;background:#fff;border-radius:16px;padding:6px 12px;white-space:nowrap;font-size:14px}
+.chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.grid .h{text-align:center;color:var(--gray);font-weight:700;font-size:12px}
+.day{height:52px;border-radius:10px;position:relative;display:flex;flex-direction:column;align-items:center;padding:4px;border:0;font:inherit}
+.day em{font-style:normal;font-size:11px;opacity:.85}.day b{font-size:16px;font-weight:900}
+.day.M{background:var(--yel);color:var(--navy)}.day.T{background:var(--red);color:#fff}.day.N{background:var(--navy);color:#fff}
+.day.S{background:#DCE3EE;color:var(--gray)}.day.L{background:#EEF1F6;color:var(--gray)}
+.day.hoy{outline:2px solid var(--red)}.day .dot{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;background:var(--green)}
+.day.T .dot{background:var(--yel)}
+.leg{display:flex;justify-content:space-between;font-size:11px;margin-top:10px}.leg i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:middle;margin-right:3px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:20;padding:20px}
+.modal>div{background:#fff;border-radius:20px;padding:18px;width:100%;max-width:420px;max-height:90vh;overflow:auto}
+.modal h3{margin:0 0 10px;color:var(--navy)}
+input,select,textarea{width:100%;font:inherit;padding:10px;border:1px solid #cfd6e2;border-radius:10px;margin:4px 0 8px}
+.acts{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.err{color:#B3261E;font-size:13px}
+.turno{display:inline-flex;width:30px;height:30px;border-radius:50%;align-items:center;justify-content:center;font-weight:900}
+.mov button{font-size:18px;padding:6px 10px}
+.center{text-align:center;color:var(--gray);font-size:13px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+const CFG={owner:'santiatienza-collab',repo:'gac2',path:'data.json',branch:'main'};
+const URL_API=`https://api.github.com/repos/${CFG.owner}/${CFG.repo}/contents/${CFG.path}`;
+const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const DIAS=['lunes','martes','miércoles','jueves','viernes','sábado','domingo'];
+const NOMBRE_TURNO={M:'Turno de MAÑANA',T:'Turno de TARDE',N:'Turno de NOCHE',S:'Saliente de noche',L:'Libre'};
+const ls={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+
+// ───────── fechas ─────────
+const pad=n=>String(n).padStart(2,'0');
+const iso=(y,m,d)=>`${y}-${pad(m)}-${pad(d)}`;
+const epoch=(y,m,d)=>Math.floor(Date.UTC(y,m-1,d)/864e5);
+const diasMes=(y,m)=>new Date(Date.UTC(y,m,0)).getUTCDate();
+const dsem=(y,m,d)=>(new Date(Date.UTC(y,m-1,d)).getUTCDay()+6)%7;
+const hoy=()=>{const t=new Date();return[t.getFullYear(),t.getMonth()+1,t.getDate()]};
+function turno(c,y,m,d){const[iy,im,id]=c.inicio.split('-').map(Number),n=c.patron.length;if(!n)return'L';return c.patron[(((epoch(y,m,d)-epoch(iy,im,id))%n)+n)%n]}
+const fmt=f=>{const p=f.split('-');return p.length==3?`${p[2]}/${p[1]}`:f};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ───────── lógica (igual que la app Android) ─────────
+const clone=o=>JSON.parse(JSON.stringify(o));
+const CAL0={inicio:'2026-11-04',patron:['M','M','T','T','N','N','S','L','L','L','L','L']};
+function normalizar(d){
+  d.calendario=d.calendario||clone(CAL0);d.historial=d.historial||[];d.ruedas=d.ruedas||{};
+  const r={};
+  for(const s of d.servicios){
+    const el=d.miembros.filter(m=>m.servicios.includes(s.id)&&m.id!==s.fijoId).map(m=>m.id);
+    const act=[...new Set((d.ruedas[s.id]||[]).filter(x=>el.includes(x)))];
+    r[s.id]=act.concat(el.filter(x=>!act.includes(x)));
+  }
+  d.ruedas=r;return d;
+}
+const mi=(d,id)=>d.miembros.find(m=>m.id===id);
+const sv=(d,id)=>d.servicios.find(s=>s.id===id);
+const registrar=(sid,mid)=>d=>{d=clone(d);const a=d.ruedas[sid]||[];const n=a.includes(mid)?a.filter(x=>x!==mid).concat(mid):a;d.ruedas[sid]=n;const t=new Date();d.historial.push({fecha:iso(t.getFullYear(),t.getMonth()+1,t.getDate()),servicioId:sid,miembroId:mid,ordenAntes:a});d.historial=d.historial.slice(-300);return d};
+const deshacer=sid=>d=>{d=clone(d);let i=-1;d.historial.forEach((r,k)=>{if(r.servicioId===sid)i=k});if(i<0)return d;d.ruedas[sid]=d.historial[i].ordenAntes;d.historial.splice(i,1);return d};
+const mover=(sid,mid,dl)=>d=>{d=clone(d);const l=d.ruedas[sid]||[],i=l.indexOf(mid),j=i+dl;if(i<0||j<0||j>=l.length)return d;[l[i],l[j]]=[l[j],l[i]];return d};
+const guardarMiembro=m=>d=>{d=clone(d);const i=d.miembros.findIndex(x=>x.id===m.id);i<0?d.miembros.push(m):d.miembros[i]=m;return d};
+const borrarMiembro=id=>d=>{d=clone(d);d.miembros=d.miembros.filter(m=>m.id!==id);d.servicios.forEach(s=>{if(s.fijoId===id)s.fijoId=null});return d};
+const guardarServicio=s=>d=>{d=clone(d);const i=d.servicios.findIndex(x=>x.id===s.id);i<0?d.servicios.push(s):d.servicios[i]=s;return d};
+const borrarServicio=id=>d=>{d=clone(d);d.servicios=d.servicios.filter(s=>s.id!==id);d.miembros.forEach(m=>m.servicios=m.servicios.filter(x=>x!==id));d.historial=d.historial.filter(r=>r.servicioId!==id);return d};
+
+// ───────── GitHub ─────────
+let token=ls.get('token');
+const gh=(method,u,body)=>fetch(u,{method,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});
+const b64=s=>{let t='';new TextEncoder().encode(s).forEach(b=>t+=String.fromCharCode(b));return btoa(t)};
+async function getFile(){
+  const r=await gh('GET',URL_API+'?ref='+CFG.branch);
+  if(!r.ok)throw new Error('GitHub '+r.status);
+  const o=await r.json();
+  const txt=new TextDecoder().decode(Uint8Array.from(atob(o.content.replace(/\n/g,'')),c=>c.charCodeAt(0)));
+  ls.set('cache',txt);
+  return{datos:normalizar(JSON.parse(txt)),sha:o.sha};
+}
+async function update(f){
+  for(let i=0;i<3;i++){
+    const{datos,sha}=await getFile();
+    const nuevo=normalizar(f(datos));
+    const r=await gh('PUT',URL_API,{message:'Actualiza rueda de servicios',content:b64(JSON.stringify(nuevo,null,2)),sha,branch:CFG.branch});
+    if(r.ok){ls.set('cache',JSON.stringify(nuevo));return nuevo}
+    if(r.status!==409&&r.status!==422)throw new Error(r.status===401||r.status===403?'Sin permiso ('+r.status+')':'GitHub '+r.status);
+  }
+  throw new Error('Conflicto al guardar, inténtalo otra vez');
+}
+async function sha256(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+
+// ───────── estado ─────────
+const S={datos:null,estado:'Sincronizando…',jefe:ls.get('jefe'),tab:0,sel:null,cy:hoy()[0],cm:hoy()[1],cd:hoy()[2]};
+try{const c=ls.get('cache');if(c)S.datos=normalizar(JSON.parse(c))}catch(e){}
+const esJefe=()=>S.datos&&S.jefe&&S.datos.jefes.some(j=>j.nombre===S.jefe);
+
+async function refrescar(){
+  if(!token){render();return}
+  S.estado='Sincronizando…';render();
+  try{S.datos=(await getFile()).datos;S.estado='✔ Actualizado'}catch(e){S.estado=S.datos?'Sin conexión · mostrando últimos datos':'⚠ '+e.message}
+  render();
+}
+async function editar(f){
+  const prev=S.datos;S.datos=normalizar(f(clone(S.datos)));S.estado='Guardando…';render();
+  try{S.datos=await update(f);S.estado='✔ Guardado para todos'}catch(e){S.datos=prev;S.estado='⚠ No se guardó: '+e.message;alert('No se guardó: '+e.message)}
+  render();
+}
+
+// ───────── vistas ─────────
+function cabecera(){
+  const j=esJefe();
+  return`<header><div class="t"><h1>RUEDA DE SERVICIOS</h1><small data-a="ref">${esc(S.estado)}</small></div>
+  <button data-a="${j?'salir':'login'}">${j?'🔓 Jefe · salir':'🔒 Jefe'}</button></header>
+  <div class="flag"><i></i><i class="y"></i><i></i></div>`;
+}
+function selector(d,sel){
+  return`<div class="sel">${d.servicios.map(s=>`<button class="${s.id===sel.id?'on':''}" data-a="sel" data-id="${s.id}"><b>${esc(s.icono)}</b>${esc(s.nombre)}</button>`).join('')}</div>`;
+}
+function vistaRueda(d,s,jefe){
+  const rueda=(d.ruedas[s.id]||[]).map(id=>mi(d,id)).filter(Boolean);
+  const fijo=mi(d,s.fijoId),cubre=fijo&&s.fijoPresente;
+  const ult=[...d.historial].reverse().find(r=>r.servicioId===s.id);
+  let h=selector(d,s);
+  if(cubre)h+=`<div class="big fijo"><small>${esc(s.icono)} ${esc(s.nombre)}</small><small><b>TITULAR FIJO · hoy cubre</b></small><span class="n">${esc(fijo.nombre)}</span></div>`;
+  else h+=`<div class="big"><small>${esc(s.icono)} ${esc(s.nombre)}</small><small><b>${fijo?esc(fijo.nombre.split(' ')[0])+' no está · LE TOCA A':'LE TOCA A'}</b></small><span class="n">${esc(rueda[0]?.nombre||'Nadie en la rueda')}</span></div>`;
+  if(fijo&&jefe)h+=`<div class="card row"><span style="flex:1">${esc(fijo.nombre.split(' ')[0])} está disponible</span><input type="checkbox" style="width:24px;height:24px;margin:0" ${s.fijoPresente?'checked':''} data-a="fijo"></div>`;
+  if(jefe&&!cubre&&rueda.length)h+=`<button class="btn" data-a="reg" data-id="${rueda[0].id}">✔ SERVICIO CUBIERTO</button>`;
+  h+=`<h2>${cubre?'Suplentes si falta el titular':'Orden de la rueda'}</h2>`;
+  if(!jefe)h+=`<div class="sub" style="margin:-4px 0 8px">Solo los jefes de grupo pueden registrar y editar.</div>`;
+  rueda.forEach((m,i)=>{h+=`<div class="card row ${i==0&&!cubre?'first':''}" ${jefe?`data-a="reg" data-id="${m.id}" data-conf="1"`:''}><div class="circ">${i+1}</div><div><div style="${i==0&&!cubre?'font-weight:700':''}">${esc(m.nombre)}</div><div class="sub">${esc(m.rol)}</div></div></div>`});
+  h+=`<div class="card amb row"><div style="flex:1"><div class="sub">Último servicio</div>${ult?esc(mi(d,ult.miembroId)?.nombre||'?')+' · '+fmt(ult.fecha):'Todavía ninguno'}</div>${jefe&&ult?'<button class="link" data-a="undo">↩ Deshacer</button>':''}</div>`;
+  if(s.detalle)h+=`<div class="sub">${esc(s.detalle)}</div>`;
+  return h;
+}
+function vistaCal(d){
+  const reg={};d.historial.forEach(r=>(reg[r.fecha]=reg[r.fecha]||[]).push(r));
+  const[hy,hm,hd]=hoy(),y=S.cy,m=S.cm,n=diasMes(y,m),off=dsem(y,m,1);
+  let h=`<div class="row" style="justify-content:space-between"><button class="link" data-a="anio" data-v="-1">◀</button><h2 style="margin:0;font-size:22px">${y}</h2><button class="link" data-a="anio" data-v="1">▶</button></div>
+  <div class="chips">${MESES.map((x,i)=>`<button class="chip ${m==i+1?'on':''}" data-a="mes" data-v="${i+1}">${x.slice(0,3).toUpperCase()}</button>`).join('')}</div>
+  <h2>${MESES[m-1]} ${y}</h2><div class="grid">${['L','M','X','J','V','S','D'].map(x=>`<div class="h">${x}</div>`).join('')}`;
+  for(let i=0;i<off;i++)h+='<div></div>';
+  for(let dd=1;dd<=n;dd++){const t=turno(d.calendario,y,m,dd),esH=y==hy&&m==hm&&dd==hd;
+    h+=`<button class="day ${t} ${esH?'hoy':''}" data-a="dia" data-v="${dd}"><em>${dd}</em><b>${t}</b>${(reg[iso(y,m,dd)]||[]).length?'<span class="dot"></span>':''}</button>`}
+  h+=`</div><div class="leg">${[['M','Mañana','#F2D230'],['T','Tarde','#C8102E'],['N','Noche','#052E57'],['S','Saliente','#DCE3EE'],['L','Libre','#EEF1F6']].map(x=>`<span><i style="background:${x[2]}"></i>${x[1]}</span>`).join('')}</div>
+  <div class="sub" style="margin-top:6px"><span style="color:var(--green)">●</span> = hubo servicio registrado. Toca un día para ver el detalle.</div>`;
+  return h;
+}
+function vistaHist(d){
+  if(!d.historial.length)return'<div class="center">Aún no se ha registrado ningún servicio.</div>';
+  return[...d.historial].reverse().map(r=>{const s=sv(d,r.servicioId);return`<div class="card row"><span style="font-size:24px">${esc(s?.icono||'•')}</span><div style="flex:1"><b>${esc(mi(d,r.miembroId)?.nombre||'?')}</b><div class="sub">${esc(s?.nombre||r.servicioId)}</div></div><b style="color:var(--navy)">${fmt(r.fecha)}</b></div>`}).join('');
+}
+function vistaEditar(d,s){
+  const rueda=(d.ruedas[s.id]||[]).map(id=>mi(d,id)).filter(Boolean);
+  let h=`<h2>Orden de la rueda</h2>${selector(d,s)}`;
+  rueda.forEach((m,i)=>{h+=`<div class="card row mov"><span style="flex:1">${i+1}. ${esc(m.nombre)}</span><button class="link" data-a="mv" data-id="${m.id}" data-v="-1" ${i==0?'disabled':''}>▲</button><button class="link" data-a="mv" data-id="${m.id}" data-v="1" ${i==rueda.length-1?'disabled':''}>▼</button></div>`});
+  h+='<h2>Miembros</h2>';
+  d.miembros.forEach(m=>{h+=`<div class="card"><b>${esc(m.nombre)}</b><div class="sub">${esc(m.rol)}</div><div class="chips">${d.servicios.map(x=>`<button class="chip ${m.servicios.includes(x.id)?'on':''}" data-a="tm" data-id="${m.id}" data-s="${x.id}">${esc(x.icono)} ${esc(x.nombre)}</button>`).join('')}</div>${m.servicios.length?'':'<div class="sub" style="color:#B26A00">Exento de todos los servicios</div>'}<button class="link" data-a="em" data-id="${m.id}">Editar</button><button class="link d" data-a="bm" data-id="${m.id}">Eliminar</button></div>`});
+  h+=`<button class="btn o" data-a="nm">➕ Añadir miembro</button><h2>Servicios</h2>`;
+  d.servicios.forEach(x=>{h+=`<div class="card"><b>${esc(x.icono)} ${esc(x.nombre)}</b><div class="sub">${esc(x.detalle)}</div>${mi(d,x.fijoId)?`<div class="sub" style="color:var(--navy)">Titular fijo: ${esc(mi(d,x.fijoId).nombre)}</div>`:''}<button class="link" data-a="es" data-id="${x.id}">Editar</button><button class="link d" data-a="bs" data-id="${x.id}">Eliminar</button></div>`});
+  return h+`<button class="btn o" data-a="ns">➕ Añadir servicio</button>`;
+}
+
+function render(){
+  const app=document.getElementById('app');
+  if(!token){app.innerHTML=cabecera()+`<main><div class="card"><h2 style="margin-top:0">Primer acceso</h2><p>Pega el código de acceso del grupo (te lo da un jefe). Solo se pide una vez en este móvil.</p><input id="tk" type="password" placeholder="github_pat_…" autocomplete="off"><div class="err" id="tke"></div><button class="btn" data-a="tok">Guardar</button></div></main>`;return}
+  const d=S.datos;
+  if(!d){app.innerHTML=cabecera()+`<main><div class="center">${esc(S.estado)}</div></main>`;return}
+  const jefe=esJefe();
+  if(!jefe&&S.tab==3)S.tab=0;
+  const s=sv(d,S.sel)||d.servicios[0];
+  let body=!s?'<div class="card">No hay servicios</div>':S.tab==0?vistaRueda(d,s,jefe):S.tab==1?vistaCal(d):S.tab==2?vistaHist(d):vistaEditar(d,s);
+  const tabs=[['🔄','Rueda'],['📅','Calendario'],['📋','Historial']];if(jefe)tabs.push(['⚙️','Editar']);
+  const sy=window.scrollY;
+  app.innerHTML=cabecera()+`<main>${body}</main><nav>${tabs.map((t,i)=>`<button class="${S.tab==i?'on':''}" data-a="tab" data-v="${i}"><span>${t[0]}</span>${t[1]}</button>`).join('')}</nav>`;
+  window.scrollTo(0,sy);
+}
+
+// ───────── diálogos ─────────
+function modal(html,onOk,okText='Guardar'){
+  const el=document.createElement('div');el.className='modal';
+  el.innerHTML=`<div>${html}<div class="acts"><button class="link" data-x="c">Cancelar</button>${onOk?`<button class="link" data-x="ok">${okText}</button>`:''}</div></div>`;
+  el.addEventListener('click',async e=>{const x=e.target.dataset?.x;if(e.target===el||x==='c')el.remove();else if(x==='ok'){if(await onOk(el)!==false)el.remove()}});
+  document.body.appendChild(el);return el;
+}
+const q=(el,id)=>el.querySelector('#'+id);
+function dlgDia(d){
+  const y=S.cy,m=S.cm,dd=S.cd,t=turno(d.calendario,y,m,dd);
+  const regs=d.historial.filter(r=>r.fecha===iso(y,m,dd));
+  const bg={M:'#F2D230',T:'#C8102E',N:'#052E57',S:'#DCE3EE',L:'#EEF1F6'}[t],fg={M:'#052E57',T:'#fff',N:'#fff'}[t]||'#8A94A6';
+  const el=modal(`<h3>${DIAS[dsem(y,m,dd)][0].toUpperCase()+DIAS[dsem(y,m,dd)].slice(1)} ${dd} de ${MESES[m-1].toLowerCase()}</h3>
+  <div class="row"><span class="turno" style="background:${bg};color:${fg}">${t}</span><b>${NOMBRE_TURNO[t]}</b></div>
+  <div class="sub" style="margin-top:12px;letter-spacing:1px"><b>SERVICIOS ESE DÍA</b></div>
+  ${regs.length?regs.map(r=>{const s=sv(d,r.servicioId);return`<div class="row" style="margin-top:8px"><span style="font-size:20px">${esc(s?.icono||'•')}</span><div><b style="font-size:13px">${esc(s?.nombre||r.servicioId)}</b><div>${esc(mi(d,r.miembroId)?.nombre||'?')}</div></div></div>`}).join(''):'<div class="sub" style="font-size:14px">Sin servicios registrados</div>'}`,null);
+  el.querySelector('.acts [data-x=c]').textContent='Cerrar';
+}
+function dlgLogin(){
+  const d=S.datos;if(!d)return;let eleg=null;
+  const el=modal(`<h3>Acceso de jefe de grupo</h3><div class="sub">¿Quién eres?</div><div class="chips" style="flex-wrap:wrap">${d.jefes.map((j,i)=>`<button class="chip" data-j="${i}">${esc(j.nombre)}</button>`).join('')}</div>
+  <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" placeholder="PIN"><div class="err" id="pe"></div>`,async el=>{
+    if(eleg==null){q(el,'pe').textContent='Elige tu nombre';return false}
+    const j=d.jefes[eleg];if(!j.pinHash||j.pinHash!==await sha256('gac2:'+q(el,'pin').value.trim())){q(el,'pe').textContent='PIN incorrecto';return false}
+    S.jefe=j.nombre;ls.set('jefe',j.nombre);render()},'Entrar');
+  el.addEventListener('click',e=>{const k=e.target.dataset?.j;if(k!=null){eleg=+k;el.querySelectorAll('[data-j]').forEach(b=>b.classList.toggle('on',b.dataset.j===k))}});
+}
+function dlgMiembro(m){
+  modal(`<h3>${m.nombre?'Editar':'Nuevo'} miembro</h3>Nombre<input id="n" value="${esc(m.nombre)}">Categoría<input id="r" value="${esc(m.rol)}">`,el=>{
+    const n=q(el,'n').value.trim();if(!n)return false;editar(guardarMiembro({...m,nombre:n,rol:q(el,'r').value.trim()}))});
+}
+function dlgServicio(s){
+  const d=S.datos;
+  modal(`<h3>${s.nombre?'Editar':'Nuevo'} servicio</h3>Nombre<input id="n" value="${esc(s.nombre)}">Descripción<input id="de" value="${esc(s.detalle)}">Icono (emoji)<input id="i" value="${esc(s.icono)}" maxlength="4">Titular fijo (opcional)<select id="f"><option value="">Ninguno</option>${d.miembros.map(m=>`<option value="${m.id}" ${m.id===s.fijoId?'selected':''}>${esc(m.nombre)}</option>`).join('')}</select>`,el=>{
+    const n=q(el,'n').value.trim().toUpperCase();if(!n)return false;
+    editar(guardarServicio({...s,nombre:n,detalle:q(el,'de').value.trim(),icono:q(el,'i').value||'📌',fijoId:q(el,'f').value||null}))});
+}
+
+// ───────── eventos ─────────
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a,id=b.dataset.id,v=b.dataset.v,d=S.datos;
+  const s=d&&(sv(d,S.sel)||d.servicios[0]);
+  switch(a){
+    case'tok':{const t=document.getElementById('tk').value.trim();if(!t)return;token=t;try{await getFile();ls.set('token',t);S.estado='✔ Actualizado'}catch(x){token=null;document.getElementById('tke').textContent='Código no válido ('+x.message+')';return}
+      S.datos=(await getFile()).datos;render();break}
+    case'ref':refrescar();break;
+    case'login':dlgLogin();break;
+    case'salir':S.jefe=null;ls.del('jefe');render();break;
+    case'tab':S.tab=+v;render();break;
+    case'sel':S.sel=id;render();break;
+    case'reg':{
+      const m=mi(d,id);
+      if(b.dataset.conf&&!confirm(`¿Ha cubierto el servicio?\n${m.nombre} hace ${s.nombre} y pasa al final de la rueda.`))return;
+      editar(registrar(s.id,id));break}
+    case'undo':editar(deshacer(s.id));break;
+    case'anio':S.cy+=+v;render();break;
+    case'mes':S.cm=+v;render();break;
+    case'dia':S.cd=+v;dlgDia(d);break;
+    case'mv':editar(mover(s.id,id,+v));break;
+    case'tm':{const m=mi(d,id),sid=b.dataset.s;editar(guardarMiembro({...m,servicios:m.servicios.includes(sid)?m.servicios.filter(x=>x!==sid):[...m.servicios,sid]}));break}
+    case'em':dlgMiembro(mi(d,id));break;
+    case'nm':dlgMiembro({id:'m'+Date.now(),nombre:'',rol:'Policía',servicios:d.servicios.map(x=>x.id)});break;
+    case'bm':if(confirm('¿Eliminar a '+mi(d,id).nombre+'? Dejará de aparecer en todas las ruedas.'))editar(borrarMiembro(id));break;
+    case'es':dlgServicio(sv(d,id));break;
+    case'ns':dlgServicio({id:'s'+Date.now(),nombre:'',detalle:'',icono:'📌',fijoId:null,fijoPresente:true});break;
+    case'bs':if(confirm('¿Eliminar '+sv(d,id).nombre+'? Se borrará su rueda y su historial.'))editar(borrarServicio(id));break;
+  }
+});
+document.addEventListener('change',e=>{const b=e.target.closest('[data-a=fijo]');if(b){const d=S.datos,s=sv(d,S.sel)||d.servicios[0];editar(guardarServicio({...s,fijoPresente:b.checked}))}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refrescar()});
+render();refrescar();
+</script>
+</body>
+</html>

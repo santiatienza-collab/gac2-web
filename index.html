@@ -111,6 +111,54 @@ const mover=(sid,mid,dl)=>d=>{d=clone(d);const l=d.ruedas[sid]||[],i=l.indexOf(m
 const guardarMiembro=m=>d=>{d=clone(d);const i=d.miembros.findIndex(x=>x.id===m.id);i<0?d.miembros.push(m):d.miembros[i]=m;return d};
 const borrarMiembro=id=>d=>{d=clone(d);d.miembros=d.miembros.filter(m=>m.id!==id);d.servicios.forEach(s=>{if(s.fijoId===id)s.fijoId=null});return d};
 const guardarServicio=s=>d=>{d=clone(d);const i=d.servicios.findIndex(x=>x.id===s.id);i<0?d.servicios.push(s):d.servicios[i]=s;return d};
+/* Cambia campos partiendo de la versión MÁS RECIENTE del servicio (no de una copia vieja de la pantalla). */
+const cambiarServicio=(base,fn)=>d=>{const cur=sv(d,base.id)||base;return guardarServicio(fn({...cur}))(d)};
+
+// ───────── avance automático por turnos ─────────
+// MAÑANA 06:00-14:00 · TARDE 14:00-22:00 · NOCHE 22:00-06:00 (cuenta como del día en que EMPIEZA)
+const INI={M:360,T:840,N:1320},FIN={M:840,T:1320,N:1800},NOMT={M:'Mañana',T:'Tarde',N:'Noche'};
+const hhmm=m=>pad(Math.floor(m/60)%24)+':'+pad(m%60);
+const horario=t=>hhmm(INI[t])+'–'+hhmm(FIN[t]);
+const masDias=(y,m,d,n)=>{const t=new Date(Date.UTC(y,m-1,d+n));return[t.getUTCFullYear(),t.getUTCMonth()+1,t.getUTCDate()]};
+const ahoraAhora=()=>{const t=new Date();return{y:t.getFullYear(),m:t.getMonth()+1,d:t.getDate(),min:t.getHours()*60+t.getMinutes()}};
+const em=a=>epoch(a.y,a.m,a.d)*1440+a.min;
+const finEm=(y,m,d,t)=>epoch(y,m,d)*1440+FIN[t],iniEm=(y,m,d,t)=>epoch(y,m,d)*1440+INI[t];
+const isoA=a=>iso(a.y,a.m,a.d);
+function turnoEnCurso(d,a){
+  const[py,pm,pd]=masDias(a.y,a.m,a.d,-1);
+  if(turno(d.calendario,py,pm,pd)==='N'&&em(a)<finEm(py,pm,pd,'N'))return[iso(py,pm,pd),'N'];
+  const t=turno(d.calendario,a.y,a.m,a.d);
+  if(INI[t]!=null&&em(a)>=iniEm(a.y,a.m,a.d,t)&&em(a)<finEm(a.y,a.m,a.d,t))return[isoA(a),t];
+  return null;
+}
+function proximoTurno(d,a){for(let i=0;i<=30;i++){const[y,m,dd]=masDias(a.y,a.m,a.d,i),t=turno(d.calendario,y,m,dd);if(INI[t]!=null&&iniEm(y,m,dd,t)>em(a))return[iso(y,m,dd),t]}return null}
+function ultimoTerminado(d,a){
+  for(let i=0;i<=20;i++){const[y,m,dd]=masDias(a.y,a.m,a.d,-i),t=turno(d.calendario,y,m,dd);if(INI[t]!=null&&finEm(y,m,dd,t)<=em(a))return iso(y,m,dd)}
+  const[y,m,dd]=masDias(a.y,a.m,a.d,-1);return iso(y,m,dd);
+}
+/* Al activar empieza desde ahora (sin rellenar el pasado). */
+const activarAuto=(sid,on,a)=>d=>{d=clone(d);const s=sv(d,sid);if(!s)return d;s.automatico=on;s.autoHasta=on?ultimoTerminado(d,a):'';return d};
+/* Por cada turno TERMINADO desde el último contabilizado: quien estaba al frente lo cubrió y pasa al final. Idempotente. */
+const avanzarAuto=a=>d=>{
+  d=clone(d);
+  for(const s of d.servicios){
+    if(!s.automatico)continue;
+    let hasta=s.autoHasta||ultimoTerminado(d,a),rueda=d.ruedas[s.id]||[];
+    const fijoCubre=mi(d,s.fijoId)&&s.fijoPresente,hoyE=epoch(a.y,a.m,a.d),nuevos=[];
+    for(let p=0;p<800;p++){
+      const[hy,hm,hd]=hasta.split('-').map(Number),[y,m,dd]=masDias(hy,hm,hd,1);
+      if(epoch(y,m,dd)>hoyE)break;
+      const t=turno(d.calendario,y,m,dd);
+      if(INI[t]!=null){
+        const fin=finEm(y,m,dd,t);if(fin>em(a))break;
+        if(!fijoCubre&&rueda.length){const q=rueda[0];nuevos.push({fecha:iso(y,m,dd),hora:hhmm(INI[t]),servicioId:s.id,miembroId:q,ordenAntes:[...rueda],creado:fin,turno:t,auto:true});rueda=rueda.slice(1).concat(q)}
+      }
+      hasta=iso(y,m,dd);
+    }
+    s.autoHasta=hasta;d.ruedas[s.id]=rueda;d.historial.push(...nuevos);
+  }
+  return d;
+};
 const borrarServicio=id=>d=>{d=clone(d);d.servicios=d.servicios.filter(s=>s.id!==id);d.miembros.forEach(m=>m.servicios=m.servicios.filter(x=>x!==id));d.historial=d.historial.filter(r=>r.servicioId!==id);return d};
 
 // ───────── GitHub ─────────
@@ -143,6 +191,7 @@ async function update(f){
     const baseTree=(await r.json()).tree.sha;
     const actual=await cargar(head);
     const nuevo=normalizar(f(clone(actual)));
+    if(JSON.stringify(nuevo)===JSON.stringify(actual))return actual; // nada que guardar (otro móvil ya lo hizo)
     const antes=aniosDe(actual),ahora=aniosDe(nuevo);
     const files=[{path:CFG.path,content:jsonDatos(nuevo)}];
     for(const y in ahora)if(antes[y]!==ahora[y])files.push({path:`historial/${y}.json`,content:ahora[y]});
@@ -168,13 +217,23 @@ async function refrescar(){
   if(!token){render();return}
   S.estado='Sincronizando…';render();
   try{S.datos=await cargar(CFG.branch);S.estado='✔ Actualizado'}catch(e){S.estado=S.datos?'Sin conexión · mostrando últimos datos':'⚠ '+e.message}
-  render();
+  render();auto();
 }
-async function editar(f){
+async function editar(f,silencioso){
   const prev=S.datos;S.datos=normalizar(f(clone(S.datos)));S.estado='Guardando…';render();
-  try{S.datos=await update(f);S.estado='✔ Guardado para todos'}catch(e){S.datos=prev;S.estado='⚠ No se guardó: '+e.message;alert('No se guardó: '+e.message)}
+  try{S.datos=await update(f);if(silencioso)fallosAuto=0;S.estado=silencioso?'✔ Rueda avanzada automáticamente':'✔ Guardado para todos'}
+  catch(e){S.datos=prev;if(silencioso)fallosAuto++;S.estado='⚠ No se guardó: '+e.message;if(!silencioso)alert('No se guardó: '+e.message)}
   render();
 }
+/* Modo automático: al terminar un turno, quien lo cubría pasa al final (lo aplica el primer móvil que lo vea). */
+let fallosAuto=0;
+function auto(){
+  if(!S.datos||fallosAuto>=3||!S.datos.servicios.some(s=>s.automatico))return;
+  const a=ahoraAhora(),n=avanzarAuto(a)(S.datos);
+  if(JSON.stringify(n)===JSON.stringify(S.datos))return;
+  editar(avanzarAuto(a),true);
+}
+setInterval(()=>{if(!token||!S.datos)return;S.ahora=ahoraAhora();auto();render()},30000);
 
 // ───────── vistas ─────────
 function cabecera(){
@@ -186,6 +245,16 @@ function cabecera(){
 function selector(d,sel){
   return`<div class="sel">${d.servicios.map(s=>`<button class="${s.id===sel.id?'on':''}" data-a="sel" data-id="${s.id}"><b>${esc(s.icono)}</b>${esc(s.nombre)}</button>`).join('')}</div>`;
 }
+function autoInfo(d,s,rueda){
+  const a=ahoraAhora(),en=turnoEnCurso(d,a),sig=rueda[1]?.nombre;
+  let h=`<div class="card" style="background:#E4EBF5"><b style="font-size:13px;letter-spacing:1px;color:var(--navy)">🔄 AVANCE AUTOMÁTICO</b>`;
+  if(en){const[f,t]=en,fin=t==='N'&&f===isoA(a)?'mañana':'hoy';
+    h+=`<div><b>Turno en curso: ${NOMT[t].toUpperCase()} (${horario(t)})</b></div><div class="sub" style="color:#1b1f27">No avanza hasta las ${hhmm(FIN[t])} de ${fin}</div>`}
+  else{const p=proximoTurno(d,a);h+=`<div><b>Fuera de turno</b></div>`;
+    if(p){const[y,m,dd]=p[0].split('-').map(Number);h+=`<div class="sub" style="color:#1b1f27">Próximo: ${NOMT[p[1]].toUpperCase()} del ${pad(dd)}/${pad(m)} (${horario(p[1])})</div>`}}
+  if(sig)h+=`<div class="sub" style="color:#444">Al terminar el turno le tocará a: ${esc(sig)}</div>`;
+  return h+`<div class="sub">Cada turno terminado se anota solo en el historial.</div></div>`;
+}
 function vistaRueda(d,s,jefe){
   const rueda=(d.ruedas[s.id]||[]).map(id=>mi(d,id)).filter(Boolean);
   const fijo=mi(d,s.fijoId),cubre=fijo&&s.fijoPresente;
@@ -194,10 +263,12 @@ function vistaRueda(d,s,jefe){
   if(cubre)h+=`<div class="big fijo"><small>${esc(s.icono)} ${esc(s.nombre)}</small><small><b>TITULAR FIJO · hoy cubre</b></small><span class="n">${esc(fijo.nombre)}</span></div>`;
   else h+=`<div class="big"><small>${esc(s.icono)} ${esc(s.nombre)}</small><small><b>${fijo?esc(fijo.nombre.split(' ')[0])+' no está · LE TOCA A':'LE TOCA A'}</b></small><span class="n">${esc(rueda[0]?.nombre||'Nadie en la rueda')}</span></div>`;
   if(fijo&&jefe)h+=`<div class="card row"><span style="flex:1">${esc(fijo.nombre.split(' ')[0])} está disponible</span><input type="checkbox" style="width:24px;height:24px;margin:0" ${s.fijoPresente?'checked':''} data-a="fijo"></div>`;
-  if(jefe&&!cubre&&rueda.length)h+=`<button class="btn" data-a="reg" data-id="${rueda[0].id}">✔ SERVICIO CUBIERTO</button>`;
+  if(jefe)h+=`<div class="card row"><div style="flex:1">Avance automático por turnos<div class="sub">La rueda gira sola al terminar cada turno</div></div><input type="checkbox" style="width:24px;height:24px;margin:0" ${s.automatico?'checked':''} data-a="auto"></div>`;
+  if(s.automatico)h+=autoInfo(d,s,rueda);
+  if(jefe&&!s.automatico&&!cubre&&rueda.length)h+=`<button class="btn" data-a="reg" data-id="${rueda[0].id}">✔ SERVICIO CUBIERTO</button>`;
   h+=`<h2>${cubre?'Suplentes si falta el titular':'Orden de la rueda'}</h2>`;
   if(!jefe)h+=`<div class="sub" style="margin:-4px 0 8px">Solo los jefes de grupo pueden registrar y editar.</div>`;
-  rueda.forEach((m,i)=>{h+=`<div class="card row ${i==0&&!cubre?'first':''}" ${jefe?`data-a="reg" data-id="${m.id}" data-conf="1"`:''}><div class="circ">${i+1}</div><div><div style="${i==0&&!cubre?'font-weight:700':''}">${esc(m.nombre)}</div><div class="sub">${esc(m.rol)}</div></div></div>`});
+  rueda.forEach((m,i)=>{h+=`<div class="card row ${i==0&&!cubre?'first':''}" ${jefe&&!s.automatico?`data-a="reg" data-id="${m.id}"`:''}><div class="circ">${i+1}</div><div><div style="${i==0&&!cubre?'font-weight:700':''}">${esc(m.nombre)}</div><div class="sub">${esc(m.rol)}</div></div></div>`});
   h+=`<div class="card amb row"><div style="flex:1"><div class="sub">Último servicio</div>${ult?esc(mi(d,ult.miembroId)?.nombre||'?')+' · '+fmtL(ult.fecha)+' '+esc(ult.hora||''):'Todavía ninguno'}</div>${jefe&&ult?'<button class="link" data-a="undo">↩ Deshacer</button>':''}</div>`;
   if(s.detalle)h+=`<div class="sub">${esc(s.detalle)}</div>`;
   return h;
@@ -217,7 +288,7 @@ function vistaCal(d){
 }
 function vistaHist(d){
   if(!d.historial.length)return'<div class="center">Aún no se ha registrado ningún servicio.</div>';
-  return ordenado(d).map(r=>{const s=sv(d,r.servicioId);return`<div class="card row"><span style="font-size:24px">${esc(s?.icono||'•')}</span><div style="flex:1"><b>${esc(mi(d,r.miembroId)?.nombre||'?')}</b><div class="sub">${esc(s?.nombre||r.servicioId)}</div></div><div style="text-align:right"><b style="color:var(--navy)">${fmtL(r.fecha)}</b><div class="sub">${esc(r.hora||'')}</div></div></div>`}).join('');
+  return ordenado(d).map(r=>{const s=sv(d,r.servicioId);return`<div class="card row"><span style="font-size:24px">${esc(s?.icono||'•')}</span><div style="flex:1"><b>${esc(mi(d,r.miembroId)?.nombre||'?')}</b><div class="sub">${esc(s?.nombre||r.servicioId)}${r.auto?' · '+esc(NOMT[r.turno]||'')+' (automático)':''}</div></div><div style="text-align:right"><b style="color:var(--navy)">${fmtL(r.fecha)}</b><div class="sub">${esc(r.hora||'')}</div></div></div>`}).join('');
 }
 function vistaEditar(d,s){
   const rueda=(d.ruedas[s.id]||[]).map(id=>mi(d,id)).filter(Boolean);
@@ -287,7 +358,8 @@ function dlgServicio(s){
   const d=S.datos;
   modal(`<h3>${s.nombre?'Editar':'Nuevo'} servicio</h3>Nombre<input id="n" value="${esc(s.nombre)}">Descripción<input id="de" value="${esc(s.detalle)}">Icono (emoji)<input id="i" value="${esc(s.icono)}" maxlength="4">Titular fijo (opcional)<select id="f"><option value="">Ninguno</option>${d.miembros.map(m=>`<option value="${m.id}" ${m.id===s.fijoId?'selected':''}>${esc(m.nombre)}</option>`).join('')}</select>`,el=>{
     const n=q(el,'n').value.trim().toUpperCase();if(!n)return false;
-    editar(guardarServicio({...s,nombre:n,detalle:q(el,'de').value.trim(),icono:q(el,'i').value||'📌',fijoId:q(el,'f').value||null}))});
+    const v={nombre:n,detalle:q(el,'de').value.trim(),icono:q(el,'i').value||'📌',fijoId:q(el,'f').value||null};
+    editar(cambiarServicio(s,x=>({...x,...v})))});
 }
 
 // ───────── eventos ─────────
@@ -318,7 +390,12 @@ document.addEventListener('click',async e=>{
     case'bs':if(confirm('¿Eliminar '+sv(d,id).nombre+'? Se borrará su rueda y su historial.'))editar(borrarServicio(id));break;
   }
 });
-document.addEventListener('change',e=>{const b=e.target.closest('[data-a=fijo]');if(b){const d=S.datos,s=sv(d,S.sel)||d.servicios[0];editar(guardarServicio({...s,fijoPresente:b.checked}))}});
+document.addEventListener('change',e=>{
+  const b=e.target.closest('[data-a=fijo],[data-a=auto]');if(!b)return;
+  const d=S.datos,s=sv(d,S.sel)||d.servicios[0];
+  if(b.dataset.a==='fijo')editar(cambiarServicio(s,x=>({...x,fijoPresente:b.checked})));
+  else editar(activarAuto(s.id,b.checked,ahoraAhora()));
+});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refrescar()});
 render();refrescar();
 </script>

@@ -102,8 +102,11 @@ function normalizar(d){
 }
 const mi=(d,id)=>d.miembros.find(m=>m.id===id);
 const sv=(d,id)=>d.servicios.find(s=>s.id===id);
-const registrar=(sid,mid)=>d=>{d=clone(d);const a=d.ruedas[sid]||[];const n=a.includes(mid)?a.filter(x=>x!==mid).concat(mid):a;d.ruedas[sid]=n;const t=new Date();d.historial.push({fecha:iso(t.getFullYear(),t.getMonth()+1,t.getDate()),servicioId:sid,miembroId:mid,ordenAntes:a});d.historial=d.historial.slice(-300);return d};
-const deshacer=sid=>d=>{d=clone(d);let i=-1;d.historial.forEach((r,k)=>{if(r.servicioId===sid)i=k});if(i<0)return d;d.ruedas[sid]=d.historial[i].ordenAntes;d.historial.splice(i,1);return d};
+const registrar=(sid,mid,fecha,hora)=>d=>{d=clone(d);const a=d.ruedas[sid]||[];d.ruedas[sid]=a.includes(mid)?a.filter(x=>x!==mid).concat(mid):a;d.historial.push({fecha,hora,servicioId:sid,miembroId:mid,ordenAntes:a,creado:Date.now()});return d};
+/* Deshace el último registro HECHO (no el de fecha más reciente) de ese servicio. */
+const deshacer=sid=>d=>{d=clone(d);let i=-1,mx=-1;d.historial.forEach((r,k)=>{if(r.servicioId===sid&&(r.creado||0)>=mx){mx=r.creado||0;i=k}});if(i<0)return d;d.ruedas[sid]=d.historial[i].ordenAntes;d.historial.splice(i,1);return d};
+const ordenado=d=>[...d.historial].sort((a,b)=>(b.fecha+(b.hora||'')).localeCompare(a.fecha+(a.hora||''))||(b.creado||0)-(a.creado||0));
+const fmtL=f=>f.split('-').reverse().join('/');
 const mover=(sid,mid,dl)=>d=>{d=clone(d);const l=d.ruedas[sid]||[],i=l.indexOf(mid),j=i+dl;if(i<0||j<0||j>=l.length)return d;[l[i],l[j]]=[l[j],l[i]];return d};
 const guardarMiembro=m=>d=>{d=clone(d);const i=d.miembros.findIndex(x=>x.id===m.id);i<0?d.miembros.push(m):d.miembros[i]=m;return d};
 const borrarMiembro=id=>d=>{d=clone(d);d.miembros=d.miembros.filter(m=>m.id!==id);d.servicios.forEach(s=>{if(s.fijoId===id)s.fijoId=null});return d};
@@ -112,23 +115,45 @@ const borrarServicio=id=>d=>{d=clone(d);d.servicios=d.servicios.filter(s=>s.id!=
 
 // ───────── GitHub ─────────
 let token=ls.get('token');
-const gh=(method,u,body)=>fetch(u,{method,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});
-const b64=s=>{let t='';new TextEncoder().encode(s).forEach(b=>t+=String.fromCharCode(b));return btoa(t)};
-async function getFile(){
-  const r=await gh('GET',URL_API+'?ref='+CFG.branch);
-  if(!r.ok)throw new Error('GitHub '+r.status);
-  const o=await r.json();
-  const txt=new TextDecoder().decode(Uint8Array.from(atob(o.content.replace(/\n/g,'')),c=>c.charCodeAt(0)));
-  ls.set('cache',txt);
-  return{datos:normalizar(JSON.parse(txt)),sha:o.sha};
+const API=`https://api.github.com/repos/${CFG.owner}/${CFG.repo}`;
+const RAW='application/vnd.github.raw+json';
+const gh=(method,u,body,accept='application/vnd.github+json')=>fetch(u,{method,headers:{Accept:accept,Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});
+const errGh=s=>new Error(s===401||s===403||s===404?'Sin permiso ('+s+')':'GitHub '+s);
+/* Datos en el repo: data.json (sin historial) + historial/AAAA.json (un archivo por año). */
+const jsonDatos=d=>{const{historial,...r}=d;return JSON.stringify({version:2,...r},null,2)};
+const aniosDe=d=>{const g={};d.historial.forEach(r=>(g[r.fecha.slice(0,4)]=g[r.fecha.slice(0,4)]||[]).push(r));const o={};
+  Object.keys(g).sort().forEach(y=>o[y]=JSON.stringify(g[y].sort((a,b)=>(a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||''))||(a.creado||0)-(b.creado||0)),null,2));return o};
+async function cargar(ref){
+  const r=await gh('GET',`${API}/contents/${CFG.path}?ref=${ref}`,null,RAW);
+  if(!r.ok)throw errGh(r.status);
+  const base=JSON.parse(await r.text());base.historial=base.historial||[];
+  const l=await gh('GET',`${API}/contents/historial?ref=${ref}`);
+  if(l.ok){for(const f of await l.json()){if(!f.name.endsWith('.json'))continue;
+    const x=await gh('GET',`${API}/contents/${f.path}?ref=${ref}`,null,RAW);if(!x.ok)throw errGh(x.status);
+    base.historial.push(...JSON.parse(await x.text()))}}
+  else if(l.status!==404)throw errGh(l.status);
+  const d=normalizar(base);ls.set('cache',JSON.stringify(d));return d;
 }
+/* Cada cambio = UN commit con todos los archivos tocados (nunca quedan a medias). */
 async function update(f){
   for(let i=0;i<3;i++){
-    const{datos,sha}=await getFile();
-    const nuevo=normalizar(f(datos));
-    const r=await gh('PUT',URL_API,{message:'Actualiza rueda de servicios',content:b64(JSON.stringify(nuevo,null,2)),sha,branch:CFG.branch});
+    let r=await gh('GET',`${API}/git/ref/heads/${CFG.branch}`);if(!r.ok)throw errGh(r.status);
+    const head=(await r.json()).object.sha;
+    r=await gh('GET',`${API}/git/commits/${head}`);if(!r.ok)throw errGh(r.status);
+    const baseTree=(await r.json()).tree.sha;
+    const actual=await cargar(head);
+    const nuevo=normalizar(f(clone(actual)));
+    const antes=aniosDe(actual),ahora=aniosDe(nuevo);
+    const files=[{path:CFG.path,content:jsonDatos(nuevo)}];
+    for(const y in ahora)if(antes[y]!==ahora[y])files.push({path:`historial/${y}.json`,content:ahora[y]});
+    for(const y in antes)if(!(y in ahora))files.push({path:`historial/${y}.json`,content:'[]'});
+    r=await gh('POST',`${API}/git/trees`,{base_tree:baseTree,tree:files.map(x=>({...x,mode:'100644',type:'blob'}))});if(!r.ok)throw errGh(r.status);
+    const tree=(await r.json()).sha;
+    r=await gh('POST',`${API}/git/commits`,{message:'Actualiza rueda de servicios',tree,parents:[head]});if(!r.ok)throw errGh(r.status);
+    const commit=(await r.json()).sha;
+    r=await gh('PATCH',`${API}/git/refs/heads/${CFG.branch}`,{sha:commit});
     if(r.ok){ls.set('cache',JSON.stringify(nuevo));return nuevo}
-    if(r.status!==409&&r.status!==422)throw new Error(r.status===401||r.status===403?'Sin permiso ('+r.status+')':'GitHub '+r.status);
+    if(r.status!==409&&r.status!==422)throw errGh(r.status);
   }
   throw new Error('Conflicto al guardar, inténtalo otra vez');
 }
@@ -142,7 +167,7 @@ const esJefe=()=>S.datos&&S.jefe&&S.datos.jefes.some(j=>j.nombre===S.jefe);
 async function refrescar(){
   if(!token){render();return}
   S.estado='Sincronizando…';render();
-  try{S.datos=(await getFile()).datos;S.estado='✔ Actualizado'}catch(e){S.estado=S.datos?'Sin conexión · mostrando últimos datos':'⚠ '+e.message}
+  try{S.datos=await cargar(CFG.branch);S.estado='✔ Actualizado'}catch(e){S.estado=S.datos?'Sin conexión · mostrando últimos datos':'⚠ '+e.message}
   render();
 }
 async function editar(f){
@@ -164,7 +189,7 @@ function selector(d,sel){
 function vistaRueda(d,s,jefe){
   const rueda=(d.ruedas[s.id]||[]).map(id=>mi(d,id)).filter(Boolean);
   const fijo=mi(d,s.fijoId),cubre=fijo&&s.fijoPresente;
-  const ult=[...d.historial].reverse().find(r=>r.servicioId===s.id);
+  const ult=ordenado(d).find(r=>r.servicioId===s.id);
   let h=selector(d,s);
   if(cubre)h+=`<div class="big fijo"><small>${esc(s.icono)} ${esc(s.nombre)}</small><small><b>TITULAR FIJO · hoy cubre</b></small><span class="n">${esc(fijo.nombre)}</span></div>`;
   else h+=`<div class="big"><small>${esc(s.icono)} ${esc(s.nombre)}</small><small><b>${fijo?esc(fijo.nombre.split(' ')[0])+' no está · LE TOCA A':'LE TOCA A'}</b></small><span class="n">${esc(rueda[0]?.nombre||'Nadie en la rueda')}</span></div>`;
@@ -173,7 +198,7 @@ function vistaRueda(d,s,jefe){
   h+=`<h2>${cubre?'Suplentes si falta el titular':'Orden de la rueda'}</h2>`;
   if(!jefe)h+=`<div class="sub" style="margin:-4px 0 8px">Solo los jefes de grupo pueden registrar y editar.</div>`;
   rueda.forEach((m,i)=>{h+=`<div class="card row ${i==0&&!cubre?'first':''}" ${jefe?`data-a="reg" data-id="${m.id}" data-conf="1"`:''}><div class="circ">${i+1}</div><div><div style="${i==0&&!cubre?'font-weight:700':''}">${esc(m.nombre)}</div><div class="sub">${esc(m.rol)}</div></div></div>`});
-  h+=`<div class="card amb row"><div style="flex:1"><div class="sub">Último servicio</div>${ult?esc(mi(d,ult.miembroId)?.nombre||'?')+' · '+fmt(ult.fecha):'Todavía ninguno'}</div>${jefe&&ult?'<button class="link" data-a="undo">↩ Deshacer</button>':''}</div>`;
+  h+=`<div class="card amb row"><div style="flex:1"><div class="sub">Último servicio</div>${ult?esc(mi(d,ult.miembroId)?.nombre||'?')+' · '+fmtL(ult.fecha)+' '+esc(ult.hora||''):'Todavía ninguno'}</div>${jefe&&ult?'<button class="link" data-a="undo">↩ Deshacer</button>':''}</div>`;
   if(s.detalle)h+=`<div class="sub">${esc(s.detalle)}</div>`;
   return h;
 }
@@ -192,7 +217,7 @@ function vistaCal(d){
 }
 function vistaHist(d){
   if(!d.historial.length)return'<div class="center">Aún no se ha registrado ningún servicio.</div>';
-  return[...d.historial].reverse().map(r=>{const s=sv(d,r.servicioId);return`<div class="card row"><span style="font-size:24px">${esc(s?.icono||'•')}</span><div style="flex:1"><b>${esc(mi(d,r.miembroId)?.nombre||'?')}</b><div class="sub">${esc(s?.nombre||r.servicioId)}</div></div><b style="color:var(--navy)">${fmt(r.fecha)}</b></div>`}).join('');
+  return ordenado(d).map(r=>{const s=sv(d,r.servicioId);return`<div class="card row"><span style="font-size:24px">${esc(s?.icono||'•')}</span><div style="flex:1"><b>${esc(mi(d,r.miembroId)?.nombre||'?')}</b><div class="sub">${esc(s?.nombre||r.servicioId)}</div></div><div style="text-align:right"><b style="color:var(--navy)">${fmtL(r.fecha)}</b><div class="sub">${esc(r.hora||'')}</div></div></div>`}).join('');
 }
 function vistaEditar(d,s){
   const rueda=(d.ruedas[s.id]||[]).map(id=>mi(d,id)).filter(Boolean);
@@ -230,13 +255,20 @@ function modal(html,onOk,okText='Guardar'){
 const q=(el,id)=>el.querySelector('#'+id);
 function dlgDia(d){
   const y=S.cy,m=S.cm,dd=S.cd,t=turno(d.calendario,y,m,dd);
-  const regs=d.historial.filter(r=>r.fecha===iso(y,m,dd));
+  const regs=d.historial.filter(r=>r.fecha===iso(y,m,dd)).sort((a,b)=>(a.hora||'').localeCompare(b.hora||''));
   const bg={M:'#F2D230',T:'#C8102E',N:'#052E57',S:'#DCE3EE',L:'#EEF1F6'}[t],fg={M:'#052E57',T:'#fff',N:'#fff'}[t]||'#8A94A6';
   const el=modal(`<h3>${DIAS[dsem(y,m,dd)][0].toUpperCase()+DIAS[dsem(y,m,dd)].slice(1)} ${dd} de ${MESES[m-1].toLowerCase()}</h3>
   <div class="row"><span class="turno" style="background:${bg};color:${fg}">${t}</span><b>${NOMBRE_TURNO[t]}</b></div>
   <div class="sub" style="margin-top:12px;letter-spacing:1px"><b>SERVICIOS ESE DÍA</b></div>
-  ${regs.length?regs.map(r=>{const s=sv(d,r.servicioId);return`<div class="row" style="margin-top:8px"><span style="font-size:20px">${esc(s?.icono||'•')}</span><div><b style="font-size:13px">${esc(s?.nombre||r.servicioId)}</b><div>${esc(mi(d,r.miembroId)?.nombre||'?')}</div></div></div>`}).join(''):'<div class="sub" style="font-size:14px">Sin servicios registrados</div>'}`,null);
+  ${regs.length?regs.map(r=>{const s=sv(d,r.servicioId);return`<div class="row" style="margin-top:8px"><span style="font-size:20px">${esc(s?.icono||'•')}</span><div><b style="font-size:13px">${esc(s?.nombre||r.servicioId)}</b><div>${esc(mi(d,r.miembroId)?.nombre||'?')}${r.hora?' · '+esc(r.hora):''}</div></div></div>`}).join(''):'<div class="sub" style="font-size:14px">Sin servicios registrados</div>'}`,null);
   el.querySelector('.acts [data-x=c]').textContent='Cerrar';
+}
+/* Fecha y hora por defecto = ahora; se pueden cambiar antes de registrar. */
+function dlgReg(mid){
+  const d=S.datos,s=sv(d,S.sel)||d.servicios[0],m=mi(d,mid),t=new Date();
+  const f=iso(t.getFullYear(),t.getMonth()+1,t.getDate()),h=pad(t.getHours())+':'+pad(t.getMinutes());
+  modal(`<h3>¿Ha cubierto el servicio?</h3><p>${esc(m.nombre)} hace ${esc(s.nombre)} y pasa al final de la rueda.</p>Fecha<input id="f" type="date" value="${f}">Hora<input id="h" type="time" value="${h}">`,el=>{
+    const fv=q(el,'f').value,hv=q(el,'h').value;if(!fv||!hv)return false;editar(registrar(s.id,mid,fv,hv))},'Sí, registrar');
 }
 function dlgLogin(){
   const d=S.datos;if(!d)return;let eleg=null;
@@ -264,17 +296,14 @@ document.addEventListener('click',async e=>{
   const a=b.dataset.a,id=b.dataset.id,v=b.dataset.v,d=S.datos;
   const s=d&&(sv(d,S.sel)||d.servicios[0]);
   switch(a){
-    case'tok':{const t=document.getElementById('tk').value.trim();if(!t)return;token=t;try{await getFile();ls.set('token',t);S.estado='✔ Actualizado'}catch(x){token=null;document.getElementById('tke').textContent='Código no válido ('+x.message+')';return}
-      S.datos=(await getFile()).datos;render();break}
+    case'tok':{const t=document.getElementById('tk').value.trim();if(!t)return;token=t;try{S.datos=await cargar(CFG.branch);ls.set('token',t);S.estado='✔ Actualizado'}catch(x){token=null;document.getElementById('tke').textContent='Código no válido ('+x.message+')';return}
+      render();break}
     case'ref':refrescar();break;
     case'login':dlgLogin();break;
     case'salir':S.jefe=null;ls.del('jefe');render();break;
     case'tab':S.tab=+v;render();break;
     case'sel':S.sel=id;render();break;
-    case'reg':{
-      const m=mi(d,id);
-      if(b.dataset.conf&&!confirm(`¿Ha cubierto el servicio?\n${m.nombre} hace ${s.nombre} y pasa al final de la rueda.`))return;
-      editar(registrar(s.id,id));break}
+    case'reg':dlgReg(id);break;
     case'undo':editar(deshacer(s.id));break;
     case'anio':S.cy+=+v;render();break;
     case'mes':S.cm=+v;render();break;

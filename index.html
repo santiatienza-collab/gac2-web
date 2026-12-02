@@ -190,18 +190,18 @@ const jsonDatos=d=>{const{historial,...r}=d;return JSON.stringify({version:2,...
 const aniosDe=d=>{const g={};d.historial.forEach(r=>(g[r.fecha.slice(0,4)]=g[r.fecha.slice(0,4)]||[]).push(r));const o={};
   Object.keys(g).sort().forEach(y=>o[y]=JSON.stringify(g[y].sort((a,b)=>(a.fecha+(a.hora||'')).localeCompare(b.fecha+(b.hora||''))||(a.creado||0)-(b.creado||0)),null,2));return o};
 async function cargar(ref){
-  const r=await gh('GET',`${API}/contents/${CFG.path}?ref=${ref}`,null,RAW);
+  const [r,l]=await Promise.all([gh('GET',`${API}/contents/${CFG.path}?ref=${ref}`,null,RAW),gh('GET',`${API}/contents/historial?ref=${ref}`)]);
   if(!r.ok)throw errGh(r.status);
   const base=JSON.parse(await r.text());base.historial=base.historial||[];
-  const l=await gh('GET',`${API}/contents/historial?ref=${ref}`);
-  if(l.ok){for(const f of await l.json()){if(!f.name.endsWith('.json'))continue;
-    const x=await gh('GET',`${API}/contents/${f.path}?ref=${ref}`,null,RAW);if(!x.ok)throw errGh(x.status);
-    base.historial.push(...JSON.parse(await x.text()))}}
+  if(l.ok){const fs=(await l.json()).filter(f=>f.name.endsWith('.json'));
+    const xs=await Promise.all(fs.map(f=>gh('GET',`${API}/contents/${f.path}?ref=${ref}`,null,RAW)));
+    for(const x of xs){if(!x.ok)throw errGh(x.status);base.historial.push(...JSON.parse(await x.text()))}}
   else if(l.status!==404)throw errGh(l.status);
   const d=normalizar(base);ls.set('cache',JSON.stringify(d));return d;
 }
 /* Cada cambio = UN commit con todos los archivos tocados (nunca quedan a medias). */
-async function leerCambios(ref,y){const x=await gh('GET',`${API}/contents/cambios/${y}.json?ref=${ref}`,null,RAW);if(x.status===404)return[];if(!x.ok)throw errGh(x.status);return JSON.parse(await x.text())}
+let C={head:null,tree:null,datos:null,cam:{}};
+async function leerCambios(ref,y){if(ref===C.head&&C.cam[y])return JSON.parse(JSON.stringify(C.cam[y]));const x=await gh('GET',`${API}/contents/cambios/${y}.json?ref=${ref}`,null,RAW);if(x.status===404)return[];if(!x.ok)throw errGh(x.status);const a=JSON.parse(await x.text());if(ref===C.head)C.cam[y]=JSON.parse(JSON.stringify(a));return a}
 async function cargarCambios(){
   S.cambios=null;render();
   try{const l=await gh('GET',`${API}/contents/cambios?ref=${CFG.branch}`);let out=[];
@@ -215,22 +215,24 @@ async function update(f,cambio){
   for(let i=0;i<3;i++){
     let r=await gh('GET',`${API}/git/ref/heads/${CFG.branch}`);if(!r.ok)throw errGh(r.status);
     const head=(await r.json()).object.sha;
-    r=await gh('GET',`${API}/git/commits/${head}`);if(!r.ok)throw errGh(r.status);
-    const baseTree=(await r.json()).tree.sha;
-    const actual=await cargar(head);
+    let baseTree,actual;
+    if(head===C.head&&C.tree&&C.datos){baseTree=C.tree;actual=C.datos}
+    else{r=await gh('GET',`${API}/git/commits/${head}`);if(!r.ok)throw errGh(r.status);
+      baseTree=(await r.json()).tree.sha;actual=await cargar(head);C={head,tree:baseTree,datos:actual,cam:{}}}
     const nuevo=normalizar(f(clone(actual)));
     if(JSON.stringify(nuevo)===JSON.stringify(actual))return actual; // nada que guardar (otro móvil ya lo hizo)
-    const antes=aniosDe(actual),ahora=aniosDe(nuevo);
+    let nuevoCam=null;const antes=aniosDe(actual),ahora=aniosDe(nuevo);
     const files=[{path:CFG.path,content:jsonDatos(nuevo)}];
     for(const y in ahora)if(antes[y]!==ahora[y])files.push({path:`historial/${y}.json`,content:ahora[y]});
     for(const y in antes)if(!(y in ahora))files.push({path:`historial/${y}.json`,content:'[]'});
-    if(cambio){const y=cambio.cuando.slice(0,4),arr=await leerCambios(head,y);arr.push(cambio);files.push({path:`cambios/${y}.json`,content:JSON.stringify(arr,null,2)})}
+    if(cambio){const y=cambio.cuando.slice(0,4),arr=await leerCambios(head,y);arr.push(cambio);nuevoCam=[y,arr];files.push({path:`cambios/${y}.json`,content:JSON.stringify(arr,null,2)})}
     r=await gh('POST',`${API}/git/trees`,{base_tree:baseTree,tree:files.map(x=>({...x,mode:'100644',type:'blob'}))});if(!r.ok)throw errGh(r.status);
     const tree=(await r.json()).sha;
     r=await gh('POST',`${API}/git/commits`,{message:'Actualiza rueda de servicios',tree,parents:[head]});if(!r.ok)throw errGh(r.status);
     const commit=(await r.json()).sha;
     r=await gh('PATCH',`${API}/git/refs/heads/${CFG.branch}`,{sha:commit});
-    if(r.ok){ls.set('cache',JSON.stringify(nuevo));return nuevo}
+    if(r.ok){ls.set('cache',JSON.stringify(nuevo));C={head:commit,tree,datos:nuevo,cam:C.head===head?C.cam:{}};if(nuevoCam)C.cam[nuevoCam[0]]=nuevoCam[1];return nuevo}
+    C={head:null,tree:null,datos:null,cam:{}};
     if(r.status!==409&&r.status!==422)throw errGh(r.status);
   }
   throw new Error('Conflicto al guardar, inténtalo otra vez');

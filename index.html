@@ -337,13 +337,15 @@ function vistaCambios(){
 function vistaEditar(d,s){
   if(S.log)return vistaCambios();
   const rueda=(d.ruedas[s.id]||[]).map(id=>mi(d,id)).filter(Boolean);
-  let h=`<button class="btn o" data-a="vlog" data-v="1">📜 Registro de cambios (solo jefes)</button><h2>Avance automático</h2><div class="sub" style="margin:-4px 0 8px">La rueda gira sola al terminar cada turno (mañana 06–14, tarde 14–22, noche 22–06). Si está apagado, los jefes registran cada servicio a mano.</div>`;
+  let h=`<h2>Avance automático</h2><div class="sub" style="margin:-4px 0 8px">La rueda gira sola al terminar cada turno (mañana 06–14, tarde 14–22, noche 22–06). Si está apagado, los jefes registran cada servicio a mano.</div>`;
   d.servicios.forEach(x=>{h+=`<div class="card row"><b style="flex:1">${esc(x.icono)} ${esc(x.nombre)}</b><span class="sub" style="margin-right:8px">${x.automatico?'Automático':'Manual'}</span><input type="checkbox" style="width:24px;height:24px;margin:0" ${x.automatico?'checked':''} data-a="auto" data-id="${x.id}"></div>`});
   h+=`<h2>Orden de la rueda</h2>${selector(d,s)}`;
   rueda.forEach((m,i)=>{h+=`<div class="card row mov"><span style="flex:1">${i+1}. ${esc(m.nombre)}</span><button class="link" data-a="mv" data-id="${m.id}" data-v="-1" ${i==0?'disabled':''}>▲</button><button class="link" data-a="mv" data-id="${m.id}" data-v="1" ${i==rueda.length-1?'disabled':''}>▼</button></div>`});
-  h+='<h2>Miembros</h2>';
+  h+=`<button class="btn o" data-a="vlog" data-v="1" style="margin-top:14px">📜 Registro de cambios (solo jefes)</button><button class="btn o" data-a="vmi" style="margin-top:10px;display:flex;justify-content:space-between"><b>MIEMBROS (${d.miembros.length})</b><span>${S.vmi?'▲':'▼'}</span></button>`;
+  if(S.vmi){
   d.miembros.forEach(m=>{h+=`<div class="card"><b>${esc(m.nombre)}</b><div class="sub">${esc(m.rol)}</div><div class="chips">${d.servicios.map(x=>`<button class="chip ${m.servicios.includes(x.id)?'on':''}" data-a="tm" data-id="${m.id}" data-s="${x.id}">${esc(x.icono)} ${esc(x.nombre)}</button>`).join('')}</div>${m.servicios.length?'':'<div class="sub" style="color:#B26A00">Exento de todos los servicios</div>'}${[...(m.ausencias||[])].sort((a,b)=>a.desde.localeCompare(b.desde)).map(a=>`<div class="row" style="margin-top:4px"><span style="flex:1;font-size:13px;color:#B3261E">🚫 ${esc(a.motivo)}: ${fmtL(a.desde)}${a.hasta!==a.desde?' → '+fmtL(a.hasta):''}</span><button class="link" data-a="xa" data-id="${m.id}" data-d="${a.desde}" data-h="${a.hasta}" data-mo="${esc(a.motivo)}">✕</button></div>`).join('')}<button class="link" data-a="aus" data-id="${m.id}">➕ Ausencia (vacaciones, permiso…)</button><button class="link" data-a="em" data-id="${m.id}">Editar</button><button class="link d" data-a="bm" data-id="${m.id}">Eliminar</button></div>`});
-  h+=`<button class="btn o" data-a="nm">➕ Añadir miembro</button><h2>Servicios</h2>`;
+  h+=`<button class="btn o" data-a="nm">➕ Añadir miembro</button>`;}
+  h+=`<h2>Servicios</h2>`;
   d.servicios.forEach(x=>{h+=`<div class="card"><b>${esc(x.icono)} ${esc(x.nombre)}</b><div class="sub">${esc(x.detalle)}</div>${mi(d,x.fijoId)?`<div class="sub" style="color:var(--navy)">Titular fijo: ${esc(mi(d,x.fijoId).nombre)}</div>`:''}<button class="link" data-a="es" data-id="${x.id}">Editar</button><button class="link d" data-a="bs" data-id="${x.id}">Eliminar</button></div>`});
   return h+`<button class="btn o" data-a="ns">➕ Añadir servicio</button>`;
 }
@@ -449,6 +451,7 @@ document.addEventListener('click',async e=>{
     case'login':dlgLogin();break;
     case'salir':S.jefe=null;ls.del('jefe');render();break;
     case'tab':S.tab=+v;S.log=false;render();break;
+    case'vmi':S.vmi=!S.vmi;render();break;
     case'vlog':S.log=v==='1';if(S.log)cargarCambios();else render();break;
     case'sel':S.sel=id;render();break;
     case'reg':dlgReg(id);break;

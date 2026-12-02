@@ -64,7 +64,8 @@ input,select,textarea{width:100%;font:inherit;padding:10px;border:1px solid #cfd
 .mov button{font-size:18px;padding:6px 10px}
 .hn{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:#FDE3E6;font-size:20px;line-height:1;padding:0;color:var(--green);font-weight:900}
 .hn.vuelve{background:#DDF3E4}
-.extra{display:block;width:100%;margin-top:12px;padding:13px;border-radius:14px;border:2px solid var(--red);background:var(--yel);color:var(--navy);font:inherit;font-size:13px;font-weight:900}
+.extra{display:block;width:100%;margin-top:12px;padding:12px 10px;border-radius:14px;border:2px solid var(--red);background:var(--yel);color:var(--navy);font:inherit;font-size:15px;font-weight:900;text-align:center;line-height:1.25;white-space:normal}
+.extra small{display:block;font-size:12px;font-weight:400}
 .center{text-align:center;color:var(--gray);font-size:13px}
 </style>
 </head>
@@ -290,7 +291,7 @@ function vistaRueda(d,s,jefe){
     h+=`<div class="card row ${pr?'first':''}" style="${au?'background:#E6E9EF':''}" ${jefe&&!s.automatico?`data-a="reg" data-id="${m.id}"`:''}><div class="circ" style="${au?'background:#8A94A6':''}">${i+1}</div><div style="flex:1"><div style="${pr?'font-weight:700':''}${au?';color:#777':''}">${esc(m.nombre)}</div>${au?`<div class="sub" style="color:#B3261E">🚫 ${esc(au.motivo)}${au.motivo!==HOYNO?' · hasta '+fmtL(au.hasta):''}</div>`:`<div class="sub">${esc(m.rol)}</div>`}</div>${jefe&&(!au||au.motivo===HOYNO)?`<button class="hn ${au?'vuelve':''}" title="${au?'Ya está':'Hoy no está'}" data-a="hn" data-id="${m.id}">${au?'↩':'🚫'}</button>`:''}</div>`});
   h+=`<div class="card amb row"><div style="flex:1"><div class="sub">Último servicio</div>${ult?esc(mi(d,ult.miembroId)?.nombre||'?')+' · '+fmtL(ult.fecha)+' '+esc(ult.hora||''):'Todavía ninguno'}</div>${jefe&&ult?'<button class="link" data-a="undo">↩ Deshacer</button>':''}</div>`;
   if(s.detalle)h+=`<div class="sub">${esc(s.detalle)}</div>`;
-  if(jefe)h+=`<button class="extra" data-a="extra">＋ SERVICIO EXTRA · cubierto por alguien de fuera</button>`;
+  if(jefe)h+=`<button class="extra" data-a="extra">＋ SERVICIO EXTRA<small>lo cubre alguien de fuera</small></button>`;
   return h;
 }
 function vistaCal(d){

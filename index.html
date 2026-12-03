@@ -376,8 +376,8 @@ function dlgDia(d){
 function dlgReg(mid){
   const d=S.datos,m=mi(d,mid),t=new Date();let sid=d.servicios[0].id;
   const f=iso(t.getFullYear(),t.getMonth()+1,t.getDate()),h=pad(t.getHours())+':'+pad(t.getMinutes());
-  const el=modal(`<h3>¿Ha cubierto el servicio?</h3><p>¿Qué servicio ha hecho ${esc(m.nombre)}? Pasará al final de la rueda.</p><div class="chips">${d.servicios.map((s,i)=>`<button class="chip ${i==0?'on':''}" data-sv="${s.id}">${esc(s.icono)} ${esc(s.nombre)}</button>`).join('')}</div>Fecha<input id="f" type="date" value="${f}">Hora<input id="h" type="time" value="${h}">`,el=>{
-    const fv=q(el,'f').value,hv=q(el,'h').value;if(!fv||!hv)return false;editar(registrar(sid,mid,fv,hv),'registró '+sv(d,sid).nombre+': '+m.nombre+' ('+fmtL(fv)+' '+hv+')')},'Sí, registrar');
+  const el=modal(`<h3>¿Ha cubierto el servicio?</h3><p>${esc(m.nombre)} pasará al final de la rueda.</p>SERVICIO<select id="sv">${d.servicios.map(s=>`<option value="${s.id}">${esc(s.icono)} ${esc(s.nombre)}</option>`).join('')}</select>Fecha<input id="f" type="date" value="${f}">Hora<input id="h" type="time" value="${h}">`,el=>{
+    sid=q(el,'sv').value;const fv=q(el,'f').value,hv=q(el,'h').value;if(!fv||!hv)return false;editar(registrar(sid,mid,fv,hv),'registró '+sv(d,sid).nombre+': '+m.nombre+' ('+fmtL(fv)+' '+hv+')')},'Sí, registrar');
   el.addEventListener('click',e=>{const x=e.target.dataset?.sv;if(x){sid=x;el.querySelectorAll('[data-sv]').forEach(b=>b.classList.toggle('on',b.dataset.sv===x))}});
 }
 function dlgLogin(){
@@ -401,12 +401,12 @@ function dlgExtra(){
   const prev=[...new Set(d.historial.filter(r=>r.extra).map(r=>r.externo))].slice(0,12);
   let turnoSel='';
   const el=modal(`<h3>Servicio extra</h3><div class="sub">Lo cubre alguien de fuera de la rueda. Queda en el historial y la rueda no se mueve.</div>
-  <div class="chips">${d.servicios.map((s,i)=>`<button class="chip ${i==0?'on':''}" data-sv="${s.id}">${esc(s.icono)} ${esc(s.nombre)}</button>`).join('')}</div>
+  SERVICIO<select id="sv">${d.servicios.map(s=>`<option value="${s.id}">${esc(s.icono)} ${esc(s.nombre)}</option>`).join('')}</select>
   Quién lo cubre<input id="nom" placeholder="Nombre">${prev.length?`<div class="chips">${prev.map((n,i)=>`<button class="chip" data-pn="${i}">${esc(n)}</button>`).join('')}</div>`:''}
   Fecha<input id="f" type="date" value="${f}">Hora<input id="h" type="time" value="${h}">
   ${d.automatico?`<div class="sub">Turno que cubre (la rueda no girará en ese turno). Una noche va en el día en que empieza.</div><div class="chips">${[['','Ninguno'],['M','Mañana '+horario('M')],['T','Tarde '+horario('T')],['N','Noche '+horario('N')]].map(x=>`<button class="chip ${x[0]===''?'on':''}" data-tu="${x[0]}">${x[1]}</button>`).join('')}</div>`:''}
   Nota (opcional)<input id="nota">`,el=>{
-    const nom=q(el,'nom').value.trim(),fv=q(el,'f').value,hv=q(el,'h').value;if(!nom||!fv||!hv)return false;
+    sid=q(el,'sv').value;const nom=q(el,'nom').value.trim(),fv=q(el,'f').value,hv=q(el,'h').value;if(!nom||!fv||!hv)return false;
     editar(registrarExtra(sid,nom,fv,hv,turnoSel,q(el,'nota').value.trim()),'registró SERVICIO EXTRA en '+sv(d,sid).nombre+': '+nom+' ('+fmtL(fv)+' '+hv+')')},'Registrar');
   el.addEventListener('click',e=>{const pn=e.target.dataset?.pn,tu=e.target.dataset?.tu,sx=e.target.dataset?.sv;
     if(sx){sid=sx;el.querySelectorAll('[data-sv]').forEach(b=>b.classList.toggle('on',b.dataset.sv===sx))}

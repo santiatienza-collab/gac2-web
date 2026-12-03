@@ -33,8 +33,10 @@ nav button span{font-size:20px}nav button.on{color:var(--yel);font-weight:700}
 .big::before{content:"";position:absolute;top:0;left:0;right:0;height:6px;background:linear-gradient(90deg,#C8102E 33%,#F2D230 33% 66%,#C8102E 66%)}
 @keyframes parp{0%,100%{opacity:1}50%{opacity:.15}}
 .pto{display:inline-block;width:14px;height:14px;border-radius:50%;background:#39FF14;animation:pv 1.5s infinite;flex:none;margin:0 6px}.burb .pto{background:#FFEE00;animation:pa 1.5s infinite}
-.burb{position:relative;background:var(--navy);color:#FFEE00;border:3px solid #FFEE00;border-radius:16px;padding:12px;font-weight:700;font-size:14px;display:flex;align-items:center;gap:10px;margin:4px 0 26px;animation:neona 1.5s ease-in-out infinite}
-.burb::after{content:"▼";position:absolute;left:50%;bottom:-24px;transform:translateX(-50%);color:#FFEE00;font-size:18px;animation:pa 1.5s infinite;text-shadow:0 0 8px #FFEE00}
+.burb{position:relative;background:#FFEE00;color:var(--navy);border:4px solid var(--red);border-radius:20px;padding:14px 16px;font-weight:700;font-size:16px;line-height:1.3;text-align:center;margin:4px 0 32px;animation:neonr 1.5s ease-in-out infinite}
+.burb b{display:block;color:var(--red);font-size:20px;font-weight:900;font-style:italic;letter-spacing:1px;margin-bottom:6px}
+@keyframes neonr{0%,100%{box-shadow:0 0 26px 6px #FFEE00,0 0 0 3px #FFEE00;border-color:var(--red);transform:scale(1.02)}50%{box-shadow:0 0 6px 0 #FFEE0066;border-color:#C8102E55;transform:scale(1)}}
+.burb::after{content:"▼";position:absolute;left:50%;bottom:-34px;transform:translateX(-50%);color:var(--red);font-size:26px;font-weight:900;animation:parp 1.5s infinite}
 .big.fijo{background:var(--navy2)}
 .big .svs{display:grid;grid-template-columns:1fr 1fr;gap:4px 0;width:100%;font-size:13px;letter-spacing:1px;color:#B7C6DC}.big .svs span:last-child:nth-child(odd){grid-column:1/-1}
 .big small{display:block;font-size:12px;letter-spacing:1px;color:#B7C6DC}.big small b{color:var(--yel);font-size:15px;letter-spacing:3px;font-style:italic;font-weight:900;display:block;margin:10px 0 6px}.big .n{display:block;margin-top:2px;color:#fff;font-size:32px;font-weight:900;font-style:italic;text-transform:uppercase;line-height:1.1}.big .ind{display:inline-block;margin-top:12px;background:var(--yel);color:var(--navy);font-weight:900;font-size:18px;letter-spacing:1px;padding:6px 18px;border-radius:50px}
@@ -304,7 +306,7 @@ function vistaRueda(d,jefe){
   let h=`<div class="big"><div class="svs">${d.servicios.map(s=>`<span>${esc(s.icono)} ${esc(s.nombre)}</span>`).join('')}</div><small><b>${tit}</b></small><span class="n">${esc(toca?toca.nombre:(rueda.length?'Todos ausentes':'Nadie en la rueda'))}</span>${toca&&toca.indicativo?`<span class="ind">${esc(toca.indicativo)}</span>`:''}</div>`;
   if(d.automatico)h+=autoInfo(d,rueda); // el interruptor está en AJUSTES
   if(jefe&&!d.automatico&&toca)h+=`<button class="btn" data-a="reg" data-id="${toca.id}">✔ SERVICIO CUBIERTO</button>`;
-  if(jefe&&!d.automatico&&toca)h+=`<div class="burb"><span class="pto"></span><span>Pulsa sobre el funcionario que hace servicio hoy (le toca a ${esc(toca.nombre)}), elige el servicio y pasará al final de la rueda.</span></div>`;
+  if(jefe&&!d.automatico&&toca)h+=`<div class="burb"><b>👆 ¡PULSA AQUÍ ABAJO!</b>Pulsa sobre el funcionario que hace servicio hoy (le toca a ${esc(toca.nombre.toUpperCase())}), elige el servicio y pasará al final de la rueda.</div>`;
   h+=`<h2>Orden de la rueda</h2>`;
   h+=jefe?`<div class="sub" style="margin:-4px 0 8px">Pulsa 🚫 junto a un nombre para marcar que hoy no está.</div>`:`<div class="sub" style="margin:-4px 0 8px">Solo los jefes de grupo pueden registrar y editar.</div>`;
   rueda.forEach((m,i)=>{const pr=toca&&toca.id===m.id,au=ausenteEl(m,hoyI);

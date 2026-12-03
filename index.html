@@ -388,6 +388,10 @@ function dlgDia(d){
 /* Fecha y hora por defecto = ahora; se pueden cambiar antes de registrar. */
 function dlgReg(mid){
   const d=S.datos,m=mi(d,mid),t=new Date();let sid=d.servicios[0].id;
+  const au=ausenteEl(m,isoA(ahoraAhora()));
+  if(au){ // un ausente no se puede registrar: se explica qué hacer
+    const el=modal(`<h3>${esc(m.nombre)} no está disponible</h3><p>${au.motivo===HOYNO?'Está marcado como «Hoy no está». Dale a la flecha verde (↩) para activarlo y asignarle un servicio.':'Está ausente ('+esc(au.motivo)+') hasta el '+fmtL(au.hasta)+'. No se le puede asignar servicio mientras dure la ausencia.'}</p>`,null);
+    el.querySelector('.acts [data-x=c]').textContent='Entendido';return}
   const f=iso(t.getFullYear(),t.getMonth()+1,t.getDate()),h=pad(t.getHours())+':'+pad(t.getMinutes());
   const el=modal(`<h3>¿Ha cubierto el servicio?</h3><p>${esc(m.nombre)} pasará al final de la rueda.</p>SERVICIO<select id="sv">${d.servicios.map(s=>`<option value="${s.id}">${esc(s.icono)} ${esc(s.nombre)}</option>`).join('')}</select>Fecha<input id="f" type="date" value="${f}">Hora<input id="h" type="time" value="${h}">`,el=>{
     sid=q(el,'sv').value;const fv=q(el,'f').value,hv=q(el,'h').value;if(!fv||!hv)return false;editar(registrar(sid,mid,fv,hv),'registró '+sv(d,sid).nombre+': '+m.nombre+' ('+fmtL(fv)+' '+hv+')')},'Sí, registrar');

@@ -32,6 +32,7 @@ nav button span{font-size:20px}nav button.on{color:var(--yel);font-weight:700}
 .big{border-radius:24px;text-align:center;padding:26px 20px 22px;margin-bottom:12px;background:var(--navy);color:var(--yel);box-shadow:0 4px 14px rgba(5,46,87,.35);position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center}
 .big::before{content:"";position:absolute;top:0;left:0;right:0;height:6px;background:linear-gradient(90deg,#C8102E 33%,#F2D230 33% 66%,#C8102E 66%)}
 .big.fijo{background:var(--navy2)}
+.big .svs{display:grid;grid-template-columns:1fr 1fr;gap:4px 0;width:100%;font-size:13px;letter-spacing:1px;color:#B7C6DC}.big .svs span:last-child:nth-child(odd){grid-column:1/-1}
 .big small{display:block;font-size:12px;letter-spacing:1px;color:#B7C6DC}.big small b{color:var(--yel);font-size:15px;letter-spacing:3px;font-style:italic;font-weight:900;display:block;margin:10px 0 6px}.big .n{display:block;margin-top:2px;color:#fff;font-size:32px;font-weight:900;font-style:italic;text-transform:uppercase;line-height:1.1}.big .ind{display:inline-block;margin-top:12px;background:var(--yel);color:var(--navy);font-weight:900;font-size:18px;letter-spacing:1px;padding:6px 18px;border-radius:50px}
 .btn{display:block;width:100%;border:0;border-radius:16px;padding:16px;font-size:18px;font-weight:900;letter-spacing:1px;color:#fff;background:var(--green);margin-bottom:12px}
 .btn.o{background:#fff;color:var(--navy);border:1px solid #cfd6e2;font-size:15px;font-weight:700;letter-spacing:0;padding:12px;margin:10px 0 0}
@@ -292,7 +293,7 @@ function vistaRueda(d,jefe){
   const ult=ordenado(d)[0];
   const hoyI=isoA(ahoraAhora()),toca=quienToca(d,hoyI),cab=rueda[0];
   const tit=cab&&toca&&cab.id!==toca.id?esc(corto(cab))+' ausente · LE TOCA A':'LE TOCA A';
-  let h=`<div class="big"><small>${d.servicios.map(s=>esc(s.icono)+' '+esc(s.nombre)).join(' &nbsp;·&nbsp; ')}</small><small><b>${tit}</b></small><span class="n">${esc(toca?toca.nombre:(rueda.length?'Todos ausentes':'Nadie en la rueda'))}</span>${toca&&toca.indicativo?`<span class="ind">${esc(toca.indicativo)}</span>`:''}</div>`;
+  let h=`<div class="big"><div class="svs">${d.servicios.map(s=>`<span>${esc(s.icono)} ${esc(s.nombre)}</span>`).join('')}</div><small><b>${tit}</b></small><span class="n">${esc(toca?toca.nombre:(rueda.length?'Todos ausentes':'Nadie en la rueda'))}</span>${toca&&toca.indicativo?`<span class="ind">${esc(toca.indicativo)}</span>`:''}</div>`;
   if(d.automatico)h+=autoInfo(d,rueda); // el interruptor está en AJUSTES
   if(jefe&&!d.automatico&&toca)h+=`<button class="btn" data-a="reg" data-id="${toca.id}">✔ SERVICIO CUBIERTO</button>`;
   h+=`<h2>Orden de la rueda</h2>`;

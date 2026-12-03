@@ -95,39 +95,38 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const clone=o=>JSON.parse(JSON.stringify(o));
 const CAL0={inicio:'2026-11-04',patron:['M','M','T','T','N','N','S','L','L','L','L','L']};
 function normalizar(d){
-  d.calendario=d.calendario||clone(CAL0);d.historial=d.historial||[];d.ruedas=d.ruedas||{};
-  const r={};
-  for(const s of d.servicios){
-    const el=d.miembros.filter(m=>m.servicios.includes(s.id)&&m.id!==s.fijoId).map(m=>m.id);
-    const act=[...new Set((d.ruedas[s.id]||[]).filter(x=>el.includes(x)))];
-    r[s.id]=act.concat(el.filter(x=>!act.includes(x)));
-  }
-  d.ruedas=r;return d;
+  d.calendario=d.calendario||clone(CAL0);d.historial=d.historial||[];
+  if(!d.rueda){const k=Object.keys(d.ruedas||{})[0];d.rueda=k?d.ruedas[k]:[]; // formato antiguo: una rueda por servicio
+    const sa=(d.servicios||[]).find(s=>s.automatico);if(d.automatico==null){d.automatico=!!sa;d.autoHasta=sa?.autoHasta||''}}
+  delete d.ruedas;d.automatico=!!d.automatico;d.autoHasta=d.autoHasta||'';
+  const el=d.miembros.filter(m=>(m.servicios||[]).length>0).map(m=>m.id);
+  const act=[...new Set(d.rueda.filter(x=>el.includes(x)))];
+  d.rueda=act.concat(el.filter(x=>!act.includes(x)));
+  return d;
 }
 const mi=(d,id)=>d.miembros.find(m=>m.id===id);
 const sv=(d,id)=>d.servicios.find(s=>s.id===id);
-const registrar=(sid,mid,fecha,hora)=>d=>{d=clone(d);const a=d.ruedas[sid]||[];d.ruedas[sid]=a.includes(mid)?a.filter(x=>x!==mid).concat(mid):a;d.historial.push({fecha,hora,servicioId:sid,miembroId:mid,ordenAntes:a,creado:Date.now()});return d};
-/* Deshace el último registro HECHO (no el de fecha más reciente) de ese servicio. */
-const deshacer=sid=>d=>{d=clone(d);let i=-1,mx=-1;d.historial.forEach((r,k)=>{if(r.servicioId===sid&&(r.creado||0)>=mx){mx=r.creado||0;i=k}});if(i<0)return d;if(!d.historial[i].extra)d.ruedas[sid]=d.historial[i].ordenAntes;d.historial.splice(i,1);return d};
+const registrar=(sid,mid,fecha,hora)=>d=>{d=clone(d);const a=d.rueda;d.rueda=a.includes(mid)?a.filter(x=>x!==mid).concat(mid):a;d.historial.push({fecha,hora,servicioId:sid,miembroId:mid,ordenAntes:a,creado:Date.now()});return d};
+/* Deshace el último registro HECHO (no el de fecha más reciente). */
+const deshacer=()=>d=>{d=clone(d);let i=-1,mx=-1;d.historial.forEach((r,k)=>{if((r.creado||0)>=mx){mx=r.creado||0;i=k}});if(i<0)return d;if(!d.historial[i].extra)d.rueda=d.historial[i].ordenAntes;d.historial.splice(i,1);return d};
 const ordenado=d=>[...d.historial].sort((a,b)=>(b.fecha+(b.hora||'')).localeCompare(a.fecha+(a.hora||''))||(b.creado||0)-(a.creado||0));
 const fmtL=f=>f.split('-').reverse().join('/');
-const mover=(sid,mid,dl)=>d=>{d=clone(d);const l=d.ruedas[sid]||[],i=l.indexOf(mid),j=i+dl;if(i<0||j<0||j>=l.length)return d;[l[i],l[j]]=[l[j],l[i]];return d};
+const mover=(mid,dl)=>d=>{d=clone(d);const l=d.rueda,i=l.indexOf(mid),j=i+dl;if(i<0||j<0||j>=l.length)return d;[l[i],l[j]]=[l[j],l[i]];return d};
 const guardarMiembro=m=>d=>{d=clone(d);const i=d.miembros.findIndex(x=>x.id===m.id);i<0?d.miembros.push(m):d.miembros[i]=m;return d};
 /* Cambia un miembro partiendo de su versión MÁS RECIENTE (no de una copia vieja de la pantalla). */
 const cambiarMiembro=(id,fn)=>d=>{d=clone(d);const m=mi(d,id);if(!m)return d;d.miembros[d.miembros.indexOf(m)]=fn({...m,ausencias:[...(m.ausencias||[])]});return d};
 // ───────── ausencias y servicios extra ─────────
 const HOYNO='Hoy no está';
-const corto=m=>(m.alias||'').trim()||m.nombre.split(' ')[0]; // nombre corto (ej. Toledano)
+const corto=m=>m.nombre;
+const etiqueta=m=>m.indicativo?m.nombre+' · '+m.indicativo:m.nombre;
+const enRueda=m=>(m.servicios||[]).length>0;
 const ausenteEl=(m,f)=>(m.ausencias||[]).find(a=>f>=a.desde&&f<=a.hasta)||null;
 /* A quien le toca = primero de la rueda que NO está ausente ese día (los ausentes conservan su sitio). */
-const quienToca=(d,sid,f)=>(d.ruedas[sid]||[]).map(id=>mi(d,id)).filter(Boolean).find(m=>!ausenteEl(m,f))||null;
+const quienToca=(d,f)=>d.rueda.map(id=>mi(d,id)).filter(Boolean).find(m=>!ausenteEl(m,f))||null;
 const alternarHoyNoEsta=(id,hoyIso)=>cambiarMiembro(id,m=>{const k=m.ausencias.findIndex(a=>a.desde===hoyIso&&a.hasta===hoyIso&&a.motivo===HOYNO);if(k>=0)m.ausencias.splice(k,1);else m.ausencias.push({desde:hoyIso,hasta:hoyIso,motivo:HOYNO});return m});
 /* Servicio extra: lo cubre alguien de fuera. Queda en el historial y NO altera la rueda. */
-const registrarExtra=(sid,nombre,fecha,hora,turno,nota)=>d=>{d=clone(d);d.historial.push({fecha,hora,servicioId:sid,miembroId:'',ordenAntes:[...(d.ruedas[sid]||[])],creado:Date.now(),turno,auto:false,extra:true,externo:nombre,nota});return d};
-const borrarMiembro=id=>d=>{d=clone(d);d.miembros=d.miembros.filter(m=>m.id!==id);d.servicios.forEach(s=>{if(s.fijoId===id)s.fijoId=null});return d};
-const guardarServicio=s=>d=>{d=clone(d);const i=d.servicios.findIndex(x=>x.id===s.id);i<0?d.servicios.push(s):d.servicios[i]=s;return d};
-/* Cambia campos partiendo de la versión MÁS RECIENTE del servicio (no de una copia vieja de la pantalla). */
-const cambiarServicio=(base,fn)=>d=>{const cur=sv(d,base.id)||base;return guardarServicio(fn({...cur}))(d)};
+const registrarExtra=(sid,nombre,fecha,hora,turno,nota)=>d=>{d=clone(d);d.historial.push({fecha,hora,servicioId:sid,miembroId:'',ordenAntes:[...d.rueda],creado:Date.now(),turno,auto:false,extra:true,externo:nombre,nota});return d};
+const borrarMiembro=id=>d=>{d=clone(d);d.miembros=d.miembros.filter(m=>m.id!==id);return d};
 
 // ───────── avance automático por turnos ─────────
 // MAÑANA 06:00-14:00 · TARDE 14:00-22:00 · NOCHE 22:00-06:00 (cuenta como del día en que EMPIEZA)
@@ -152,32 +151,29 @@ function ultimoTerminado(d,a){
   const[y,m,dd]=masDias(a.y,a.m,a.d,-1);return iso(y,m,dd);
 }
 /* Al activar empieza desde ahora (sin rellenar el pasado). */
-const activarAuto=(sid,on,a)=>d=>{d=clone(d);const s=sv(d,sid);if(!s)return d;s.automatico=on;s.autoHasta=on?ultimoTerminado(d,a):'';return d};
+const activarAuto=(on,a)=>d=>{d=clone(d);d.automatico=on;d.autoHasta=on?ultimoTerminado(d,a):'';return d};
 /* Por cada turno TERMINADO desde el último contabilizado: quien estaba al frente lo cubrió y pasa al final. Idempotente. */
 const avanzarAuto=a=>d=>{
   d=clone(d);
-  for(const s of d.servicios){
-    if(!s.automatico)continue;
-    let hasta=s.autoHasta||ultimoTerminado(d,a),rueda=d.ruedas[s.id]||[];
-    const fijoCubre=mi(d,s.fijoId)&&s.fijoPresente,hoyE=epoch(a.y,a.m,a.d),nuevos=[];
-    for(let p=0;p<800;p++){
-      const[hy,hm,hd]=hasta.split('-').map(Number),[y,m,dd]=masDias(hy,hm,hd,1);
-      if(epoch(y,m,dd)>hoyE)break;
-      const t=turno(d.calendario,y,m,dd);
-      if(INI[t]!=null){
-        const fin=finEm(y,m,dd,t);if(fin>em(a))break;
-        const fecha=iso(y,m,dd);
-        const extra=d.historial.some(r=>r.extra&&r.servicioId===s.id&&r.fecha===fecha&&r.turno===t); // un extra cubrió el turno: no gira
-        const quien=rueda.find(id=>{const mm=mi(d,id);return !mm||!ausenteEl(mm,fecha)});          // primero no ausente ese día
-        if(!fijoCubre&&!extra&&quien){nuevos.push({fecha,hora:hhmm(INI[t]),servicioId:s.id,miembroId:quien,ordenAntes:[...rueda],creado:fin,turno:t,auto:true});rueda=rueda.filter(x=>x!==quien).concat(quien)}
-      }
-      hasta=iso(y,m,dd);
+  if(!d.automatico)return d;
+  let hasta=d.autoHasta||ultimoTerminado(d,a),rueda=d.rueda;
+  const hoyE=epoch(a.y,a.m,a.d),nuevos=[];
+  for(let p=0;p<800;p++){
+    const[hy,hm,hd]=hasta.split('-').map(Number),[y,m,dd]=masDias(hy,hm,hd,1);
+    if(epoch(y,m,dd)>hoyE)break;
+    const t=turno(d.calendario,y,m,dd);
+    if(INI[t]!=null){
+      const fin=finEm(y,m,dd,t);if(fin>em(a))break;
+      const fecha=iso(y,m,dd);
+      const extra=d.historial.some(r=>r.extra&&r.fecha===fecha&&r.turno===t); // un extra cubrió el turno: no gira
+      const quien=rueda.find(id=>{const mm=mi(d,id);return !mm||!ausenteEl(mm,fecha)});          // primero no ausente ese día
+      if(!extra&&quien){nuevos.push({fecha,hora:hhmm(INI[t]),servicioId:'',miembroId:quien,ordenAntes:[...rueda],creado:fin,turno:t,auto:true});rueda=rueda.filter(x=>x!==quien).concat(quien)}
     }
-    s.autoHasta=hasta;d.ruedas[s.id]=rueda;d.historial.push(...nuevos);
+    hasta=iso(y,m,dd);
   }
+  d.autoHasta=hasta;d.rueda=rueda;d.historial.push(...nuevos);
   return d;
 };
-const borrarServicio=id=>d=>{d=clone(d);d.servicios=d.servicios.filter(s=>s.id!==id);d.miembros.forEach(m=>m.servicios=m.servicios.filter(x=>x!==id));d.historial=d.historial.filter(r=>r.servicioId!==id);return d};
 
 // ───────── GitHub ─────────
 let token=ls.get('token');
@@ -264,11 +260,11 @@ async function editar(f,texto,silencioso,quien){
 /* Modo automático: al terminar un turno, quien lo cubría pasa al final (lo aplica el primer móvil que lo vea). */
 let fallosAuto=0,pend=0;
 function auto(){
-  if(!S.datos||fallosAuto>=3||!S.datos.servicios.some(s=>s.automatico))return;
+  if(!S.datos||fallosAuto>=3||!S.datos.automatico)return;
   const a=ahoraAhora(),n=avanzarAuto(a)(S.datos);
   if(JSON.stringify(n)===JSON.stringify(S.datos))return;
   const ns=n.historial.filter(r=>!S.datos.historial.some(o=>o.fecha===r.fecha&&o.servicioId===r.servicioId&&o.turno===r.turno&&o.creado===r.creado&&o.miembroId===r.miembroId));
-  const tx=ns.map(r=>(sv(n,r.servicioId)?.nombre||r.servicioId)+': '+(mi(n,r.miembroId)?.nombre||'?')+' cubrió '+(NOMT[r.turno]||'')+' del '+fmtL(r.fecha)).join('; ');
+  const tx=ns.map(r=>(mi(n,r.miembroId)?.nombre||'?')+' cubrió '+(NOMT[r.turno]||'')+' del '+fmtL(r.fecha)).join('; ');
   editar(avanzarAuto(a),tx?'avance automático → '+tx:'',true,'Automático');
 }
 setInterval(()=>{if(!token||!S.datos)return;S.ahora=ahoraAhora();auto();render()},30000);
@@ -280,11 +276,8 @@ function cabecera(){
   <button data-a="${j?'salir':'login'}">${j?'🔓 Jefe · salir':'🔒 Jefe'}</button></header>
   <div class="flag"><i></i><i class="y"></i><i></i></div>`;
 }
-function selector(d,sel){
-  return`<div class="sel">${d.servicios.map(s=>`<button class="${s.id===sel.id?'on':''}" data-a="sel" data-id="${s.id}"><b>${esc(s.icono)}</b>${esc(s.nombre)}</button>`).join('')}</div>`;
-}
-function autoInfo(d,s,rueda){
-  const a=ahoraAhora(),en=turnoEnCurso(d,a),sig=rueda[1]?.nombre;
+function autoInfo(d,rueda){
+  const a=ahoraAhora(),en=turnoEnCurso(d,a),sig=rueda[1]?etiqueta(rueda[1]):null;
   let h=`<div class="card" style="background:#E4EBF5"><b style="font-size:13px;letter-spacing:1px;color:var(--navy)">🔄 AVANCE AUTOMÁTICO</b>`;
   if(en){const[f,t]=en,fin=t==='N'&&f===isoA(a)?'mañana':'hoy';
     h+=`<div><b>Turno en curso: ${NOMT[t].toUpperCase()} (${horario(t)})</b></div><div class="sub" style="color:#1b1f27">No avanza hasta las ${hhmm(FIN[t])} de ${fin}</div>`}
@@ -293,24 +286,19 @@ function autoInfo(d,s,rueda){
   if(sig)h+=`<div class="sub" style="color:#444">Al terminar el turno le tocará a: ${esc(sig)}</div>`;
   return h+`<div class="sub">Cada turno terminado se anota solo en el historial.</div></div>`;
 }
-function vistaRueda(d,s,jefe){
-  const rueda=(d.ruedas[s.id]||[]).map(id=>mi(d,id)).filter(Boolean);
-  const fijo=mi(d,s.fijoId),cubre=fijo&&s.fijoPresente;
-  const ult=ordenado(d).find(r=>r.servicioId===s.id);
-  const hoyI=isoA(ahoraAhora()),toca=quienToca(d,s.id,hoyI),cab=rueda[0];
-  let h=selector(d,s);
-  if(cubre)h+=`<div class="big fijo"><small>${esc(s.icono)} ${esc(s.nombre)}</small><small><b>TITULAR FIJO · hoy cubre</b></small><span class="n">${esc(fijo.nombre)}</span></div>`;
-  else{const tit=fijo?esc(corto(fijo))+' no está · LE TOCA A':(cab&&toca&&cab.id!==toca.id?esc(corto(cab))+' ausente · LE TOCA A':'LE TOCA A');
-    h+=`<div class="big"><small>${esc(s.icono)} ${esc(s.nombre)}</small><small><b>${tit}</b></small><span class="n">${esc(toca?.nombre||(rueda.length?'Todos ausentes':'Nadie en la rueda'))}</span></div>`}
-  if(fijo&&jefe)h+=`<div class="card row"><span style="flex:1">${esc(corto(fijo))} está disponible</span><input type="checkbox" style="width:24px;height:24px;margin:0" ${s.fijoPresente?'checked':''} data-a="fijo"></div>`;
-  if(s.automatico)h+=autoInfo(d,s,rueda); // el interruptor está en AJUSTES
-  if(jefe&&!s.automatico&&!cubre&&toca)h+=`<button class="btn" data-a="reg" data-id="${toca.id}">✔ SERVICIO CUBIERTO</button>`;
-  h+=`<h2>${cubre?'Suplentes si falta el titular':'Orden de la rueda'}</h2>`;
+function vistaRueda(d,jefe){
+  const rueda=d.rueda.map(id=>mi(d,id)).filter(Boolean);
+  const ult=ordenado(d)[0];
+  const hoyI=isoA(ahoraAhora()),toca=quienToca(d,hoyI),cab=rueda[0];
+  const tit=cab&&toca&&cab.id!==toca.id?esc(corto(cab))+' ausente · LE TOCA A':'LE TOCA A';
+  let h=`<div class="big"><small>${d.servicios.map(s=>esc(s.icono)+' '+esc(s.nombre)).join(' · ')}</small><small><b>${tit}</b></small><span class="n">${esc(toca?etiqueta(toca):(rueda.length?'Todos ausentes':'Nadie en la rueda'))}</span></div>`;
+  if(d.automatico)h+=autoInfo(d,rueda); // el interruptor está en AJUSTES
+  if(jefe&&!d.automatico&&toca)h+=`<button class="btn" data-a="reg" data-id="${toca.id}">✔ SERVICIO CUBIERTO</button>`;
+  h+=`<h2>Orden de la rueda</h2>`;
   h+=jefe?`<div class="sub" style="margin:-4px 0 8px">Pulsa 🚫 junto a un nombre para marcar que hoy no está.</div>`:`<div class="sub" style="margin:-4px 0 8px">Solo los jefes de grupo pueden registrar y editar.</div>`;
-  rueda.forEach((m,i)=>{const pr=toca&&toca.id===m.id&&!cubre,au=ausenteEl(m,hoyI);
-    h+=`<div class="card row ${pr?'first':''}" style="${au?'background:#E6E9EF':''}" ${jefe&&!s.automatico?`data-a="reg" data-id="${m.id}"`:''}><div class="circ" style="${au?'background:#8A94A6':''}">${i+1}</div><div style="flex:1"><div style="${pr?'font-weight:700':''}${au?';color:#777':''}">${esc(m.nombre)}</div>${au?`<div class="sub" style="color:#B3261E">🚫 ${esc(au.motivo)}${au.motivo!==HOYNO?' · hasta '+fmtL(au.hasta):''}</div>`:`<div class="sub">${esc(m.rol)}</div>`}</div>${jefe&&(!au||au.motivo===HOYNO)?`<button class="hn ${au?'vuelve':''}" title="${au?'Ya está':'Hoy no está'}" data-a="hn" data-id="${m.id}">${au?'↩':'🚫'}</button>`:''}</div>`});
-  h+=`<div class="card amb row"><div style="flex:1"><div class="sub">Último servicio</div>${ult?esc(mi(d,ult.miembroId)?.nombre||'?')+' · '+fmtL(ult.fecha)+' '+esc(ult.hora||''):'Todavía ninguno'}</div>${jefe&&ult?'<button class="link" data-a="undo">↩ Deshacer</button>':''}</div>`;
-  if(s.detalle)h+=`<div class="sub">${esc(s.detalle)}</div>`;
+  rueda.forEach((m,i)=>{const pr=toca&&toca.id===m.id,au=ausenteEl(m,hoyI);
+    h+=`<div class="card row ${pr?'first':''}" style="${au?'background:#E6E9EF':''}" ${jefe&&!d.automatico?`data-a="reg" data-id="${m.id}"`:''}><div class="circ" style="${au?'background:#8A94A6':''}">${i+1}</div><div style="flex:1"><div style="${pr?'font-weight:700':''}${au?';color:#777':''}">${esc(m.nombre)}</div>${au?`<div class="sub" style="color:#B3261E">🚫 ${esc(au.motivo)}${au.motivo!==HOYNO?' · hasta '+fmtL(au.hasta):''}</div>`:`<div class="sub" style="color:var(--navy);font-weight:700">${esc(m.indicativo||m.rol)}</div>`}</div>${jefe&&(!au||au.motivo===HOYNO)?`<button class="hn ${au?'vuelve':''}" title="${au?'Ya está':'Hoy no está'}" data-a="hn" data-id="${m.id}">${au?'↩':'🚫'}</button>`:''}</div>`});
+  h+=`<div class="card amb row"><div style="flex:1"><div class="sub">Último servicio</div>${ult?esc(ult.extra?ult.externo+' (extra)':(mi(d,ult.miembroId)?.nombre||'?'))+' · '+esc(sv(d,ult.servicioId)?.nombre||'Turno')+' · '+fmtL(ult.fecha)+' '+esc(ult.hora||''):'Todavía ninguno'}</div>${jefe&&ult?'<button class="link" data-a="undo">↩ Deshacer</button>':''}</div>`;
   if(jefe)h+=`<button class="extra" data-a="extra">＋ SERVICIO EXTRA<small>lo cubre alguien de fuera</small></button>`;
   return h;
 }
@@ -329,7 +317,7 @@ function vistaCal(d){
 }
 function vistaHist(d){
   if(!d.historial.length)return'<div class="center">Aún no se ha registrado ningún servicio.</div>';
-  return ordenado(d).map(r=>{const s=sv(d,r.servicioId);return`<div class="card row"><span style="font-size:24px">${esc(s?.icono||'•')}</span><div style="flex:1"><b style="${r.extra?'color:var(--red)':''}">${r.extra?esc(r.externo)+' · EXTRA':esc(mi(d,r.miembroId)?.nombre||'?')}</b><div class="sub">${esc(s?.nombre||r.servicioId)}${r.auto?' · '+esc(NOMT[r.turno]||'')+' (automático)':''}${r.extra&&r.turno?' · cubre '+esc(NOMT[r.turno]):''}${r.nota?' · '+esc(r.nota):''}</div></div><div style="text-align:right"><b style="color:var(--navy)">${fmtL(r.fecha)}</b><div class="sub">${esc(r.hora||'')}</div></div></div>`}).join('');
+  return ordenado(d).map(r=>{const s=sv(d,r.servicioId);return`<div class="card row"><span style="font-size:24px">${esc(s?.icono||'•')}</span><div style="flex:1"><b style="${r.extra?'color:var(--red)':''}">${r.extra?esc(r.externo)+' · EXTRA':esc(mi(d,r.miembroId)?etiqueta(mi(d,r.miembroId)):'?')}</b><div class="sub">${esc(s?.nombre||'Turno')}${r.auto?' · '+esc(NOMT[r.turno]||'')+' (automático)':''}${r.extra&&r.turno?' · cubre '+esc(NOMT[r.turno]):''}${r.nota?' · '+esc(r.nota):''}</div></div><div style="text-align:right"><b style="color:var(--navy)">${fmtL(r.fecha)}</b><div class="sub">${esc(r.hora||'')}</div></div></div>`}).join('');
 }
 function vistaCambios(){
   let h=`<button class="link" data-a="vlog" data-v="0">← Volver a AJUSTES</button><h2>Registro de cambios</h2>`;
@@ -337,20 +325,18 @@ function vistaCambios(){
   if(!S.cambios.length)return h+'<div class="center">Aún no hay cambios registrados.</div>';
   return h+S.cambios.map(c=>{const[f,hh]=c.cuando.split('T');return`<div class="card"><div class="sub">${fmtL(f)}  ${esc(hh||'')}</div><b>${esc(c.quien)}</b><div>${esc(c.texto)}</div></div>`}).join('');
 }
-function vistaEditar(d,s){
+function vistaEditar(d){
   if(S.log)return vistaCambios();
-  const rueda=(d.ruedas[s.id]||[]).map(id=>mi(d,id)).filter(Boolean);
+  const rueda=d.rueda.map(id=>mi(d,id)).filter(Boolean);
   let h=`<h2>Avance automático</h2><div class="sub" style="margin:-4px 0 8px">La rueda gira sola al terminar cada turno (mañana 06–14, tarde 14–22, noche 22–06). Si está apagado, los jefes registran cada servicio a mano.</div>`;
-  d.servicios.forEach(x=>{h+=`<div class="card row"><b style="flex:1">${esc(x.icono)} ${esc(x.nombre)}</b><span class="sub" style="margin-right:8px">${x.automatico?'Automático':'Manual'}</span><input type="checkbox" style="width:24px;height:24px;margin:0" ${x.automatico?'checked':''} data-a="auto" data-id="${x.id}"></div>`});
-  h+=`<h2>Orden de la rueda</h2>${selector(d,s)}`;
-  rueda.forEach((m,i)=>{h+=`<div class="card row mov"><span style="flex:1">${i+1}. ${esc(m.nombre)}</span><button class="link" data-a="mv" data-id="${m.id}" data-v="-1" ${i==0?'disabled':''}>▲</button><button class="link" data-a="mv" data-id="${m.id}" data-v="1" ${i==rueda.length-1?'disabled':''}>▼</button></div>`});
+  h+=`<div class="card row"><b style="flex:1">🔄 Rueda única</b><span class="sub" style="margin-right:8px">${d.automatico?'Automático':'Manual'}</span><input type="checkbox" style="width:24px;height:24px;margin:0" ${d.automatico?'checked':''} data-a="auto"></div>`;
+  h+=`<h2>Orden de la rueda</h2><div class="sub" style="margin:-4px 0 8px">Una sola rueda para CALABOZOS y SEGURIDAD: quien cubre cualquiera de los dos pasa al final.</div>`;
+  rueda.forEach((m,i)=>{h+=`<div class="card row mov"><span style="flex:1">${i+1}. ${esc(etiqueta(m))}</span><button class="link" data-a="mv" data-id="${m.id}" data-v="-1" ${i==0?'disabled':''}>▲</button><button class="link" data-a="mv" data-id="${m.id}" data-v="1" ${i==rueda.length-1?'disabled':''}>▼</button></div>`});
   h+=`<button class="btn o" data-a="vlog" data-v="1" style="margin-top:14px">📜 Registro de cambios (solo jefes)</button><button class="btn o" data-a="vmi" style="margin-top:10px;display:flex;justify-content:space-between"><b>MIEMBROS (${d.miembros.length})</b><span>${S.vmi?'▲':'▼'}</span></button>`;
   if(S.vmi){
-  d.miembros.forEach(m=>{h+=`<div class="card"><b>${esc(m.nombre)}</b><div class="sub">${esc(m.rol)}</div><div class="chips">${d.servicios.map(x=>`<button class="chip ${m.servicios.includes(x.id)?'on':''}" data-a="tm" data-id="${m.id}" data-s="${x.id}">${esc(x.icono)} ${esc(x.nombre)}</button>`).join('')}</div>${m.servicios.length?'':'<div class="sub" style="color:#B26A00">Exento de todos los servicios</div>'}${[...(m.ausencias||[])].sort((a,b)=>a.desde.localeCompare(b.desde)).map(a=>`<div class="row" style="margin-top:4px"><span style="flex:1;font-size:13px;color:#B3261E">🚫 ${esc(a.motivo)}: ${fmtL(a.desde)}${a.hasta!==a.desde?' → '+fmtL(a.hasta):''}</span><button class="link" data-a="xa" data-id="${m.id}" data-d="${a.desde}" data-h="${a.hasta}" data-mo="${esc(a.motivo)}">✕</button></div>`).join('')}<button class="link" data-a="aus" data-id="${m.id}">➕ Ausencia (vacaciones, permiso…)</button><button class="link" data-a="em" data-id="${m.id}">Editar</button><button class="link d" data-a="bm" data-id="${m.id}">Eliminar</button></div>`});
+  d.miembros.forEach(m=>{h+=`<div class="card"><b>${esc(etiqueta(m))}</b><div class="sub">${esc(m.rol)}</div><div class="row" style="margin-top:6px"><span style="flex:1;font-size:13px;${enRueda(m)?'':'color:#B26A00'}">${enRueda(m)?'En la rueda':'Exento (fuera de la rueda)'}</span><input type="checkbox" style="width:24px;height:24px;margin:0" ${enRueda(m)?'checked':''} data-a="enr" data-id="${m.id}"></div>${[...(m.ausencias||[])].sort((a,b)=>a.desde.localeCompare(b.desde)).map(a=>`<div class="row" style="margin-top:4px"><span style="flex:1;font-size:13px;color:#B3261E">🚫 ${esc(a.motivo)}: ${fmtL(a.desde)}${a.hasta!==a.desde?' → '+fmtL(a.hasta):''}</span><button class="link" data-a="xa" data-id="${m.id}" data-d="${a.desde}" data-h="${a.hasta}" data-mo="${esc(a.motivo)}">✕</button></div>`).join('')}<button class="link" data-a="aus" data-id="${m.id}">➕ Ausencia (vacaciones, permiso…)</button><button class="link" data-a="em" data-id="${m.id}">Editar</button><button class="link d" data-a="bm" data-id="${m.id}">Eliminar</button></div>`});
   h+=`<button class="btn o" data-a="nm">➕ Añadir miembro</button>`;}
-  h+=`<h2>Servicios</h2>`;
-  d.servicios.forEach(x=>{h+=`<div class="card"><b>${esc(x.icono)} ${esc(x.nombre)}</b><div class="sub">${esc(x.detalle)}</div>${mi(d,x.fijoId)?`<div class="sub" style="color:var(--navy)">Titular fijo: ${esc(mi(d,x.fijoId).nombre)}</div>`:''}<button class="link" data-a="es" data-id="${x.id}">Editar</button><button class="link d" data-a="bs" data-id="${x.id}">Eliminar</button></div>`});
-  return h+`<button class="btn o" data-a="ns">➕ Añadir servicio</button>`;
+  return h;
 }
 
 function render(){
@@ -360,8 +346,7 @@ function render(){
   if(!d){app.innerHTML=cabecera()+`<main><div class="center">${esc(S.estado)}</div></main>`;return}
   const jefe=esJefe();
   if(!jefe&&S.tab==3)S.tab=0;
-  const s=sv(d,S.sel)||d.servicios[0];
-  let body=!s?'<div class="card">No hay servicios</div>':S.tab==0?vistaRueda(d,s,jefe):S.tab==1?vistaCal(d):S.tab==2?vistaHist(d):vistaEditar(d,s);
+  let body=S.tab==0?vistaRueda(d,jefe):S.tab==1?vistaCal(d):S.tab==2?vistaHist(d):vistaEditar(d);
   const tabs=[['🔄','Rueda'],['📅','Calendario'],['📋','Historial']];if(jefe)tabs.push(['⚙️','AJUSTES']);
   const sy=window.scrollY;
   app.innerHTML=cabecera()+`<main>${body}</main><nav>${tabs.map((t,i)=>`<button class="${S.tab==i?'on':''}" data-a="tab" data-v="${i}"><span>${t[0]}</span>${t[1]}</button>`).join('')}</nav>`;
@@ -383,16 +368,17 @@ function dlgDia(d){
   const el=modal(`<h3>${DIAS[dsem(y,m,dd)][0].toUpperCase()+DIAS[dsem(y,m,dd)].slice(1)} ${dd} de ${MESES[m-1].toLowerCase()}</h3>
   <div class="row"><span class="turno" style="background:${bg};color:${fg}">${t}</span><b>${NOMBRE_TURNO[t]}</b></div>
   <div class="sub" style="margin-top:12px;letter-spacing:1px"><b>SERVICIOS ESE DÍA</b></div>
-  ${regs.length?regs.map(r=>{const s=sv(d,r.servicioId);return`<div class="row" style="margin-top:8px"><span style="font-size:20px">${esc(s?.icono||'•')}</span><div><b style="font-size:13px">${esc(s?.nombre||r.servicioId)}</b><div>${r.extra?esc(r.externo)+' (EXTRA)':esc(mi(d,r.miembroId)?.nombre||'?')}${r.hora?' · '+esc(r.hora):''}</div>${r.extra&&r.nota?`<div class="sub">${esc(r.nota)}</div>`:''}</div></div>`}).join(''):'<div class="sub" style="font-size:14px">Sin servicios registrados</div>'}
+  ${regs.length?regs.map(r=>{const s=sv(d,r.servicioId);return`<div class="row" style="margin-top:8px"><span style="font-size:20px">${esc(s?.icono||'•')}</span><div><b style="font-size:13px">${esc(s?.nombre||'Turno')}</b><div>${r.extra?esc(r.externo)+' (EXTRA)':esc(mi(d,r.miembroId)?.nombre||'?')}${r.hora?' · '+esc(r.hora):''}</div>${r.extra&&r.nota?`<div class="sub">${esc(r.nota)}</div>`:''}</div></div>`}).join(''):'<div class="sub" style="font-size:14px">Sin servicios registrados</div>'}
   ${(()=>{const f=iso(y,m,dd),au=d.miembros.map(x=>[x,ausenteEl(x,f)]).filter(x=>x[1]);return au.length?`<div class="sub" style="margin-top:12px;letter-spacing:1px"><b>AUSENTES ESE DÍA</b></div>`+au.map(x=>`<div style="margin-top:4px">🚫 ${esc(x[0].nombre)} · ${esc(x[1].motivo)}</div>`).join(''):''})()}`,null);
   el.querySelector('.acts [data-x=c]').textContent='Cerrar';
 }
 /* Fecha y hora por defecto = ahora; se pueden cambiar antes de registrar. */
 function dlgReg(mid){
-  const d=S.datos,s=sv(d,S.sel)||d.servicios[0],m=mi(d,mid),t=new Date();
+  const d=S.datos,m=mi(d,mid),t=new Date();let sid=d.servicios[0].id;
   const f=iso(t.getFullYear(),t.getMonth()+1,t.getDate()),h=pad(t.getHours())+':'+pad(t.getMinutes());
-  modal(`<h3>¿Ha cubierto el servicio?</h3><p>${esc(m.nombre)} hace ${esc(s.nombre)} y pasa al final de la rueda.</p>Fecha<input id="f" type="date" value="${f}">Hora<input id="h" type="time" value="${h}">`,el=>{
-    const fv=q(el,'f').value,hv=q(el,'h').value;if(!fv||!hv)return false;editar(registrar(s.id,mid,fv,hv),'registró '+s.nombre+': '+m.nombre+' ('+fmtL(fv)+' '+hv+')')},'Sí, registrar');
+  const el=modal(`<h3>¿Ha cubierto el servicio?</h3><p>¿Qué servicio ha hecho ${esc(m.nombre)}? Pasará al final de la rueda.</p><div class="chips">${d.servicios.map((s,i)=>`<button class="chip ${i==0?'on':''}" data-sv="${s.id}">${esc(s.icono)} ${esc(s.nombre)}</button>`).join('')}</div>Fecha<input id="f" type="date" value="${f}">Hora<input id="h" type="time" value="${h}">`,el=>{
+    const fv=q(el,'f').value,hv=q(el,'h').value;if(!fv||!hv)return false;editar(registrar(sid,mid,fv,hv),'registró '+sv(d,sid).nombre+': '+m.nombre+' ('+fmtL(fv)+' '+hv+')')},'Sí, registrar');
+  el.addEventListener('click',e=>{const x=e.target.dataset?.sv;if(x){sid=x;el.querySelectorAll('[data-sv]').forEach(b=>b.classList.toggle('on',b.dataset.sv===x))}});
 }
 function dlgLogin(){
   const d=S.datos;if(!d)return;let eleg=null;
@@ -404,24 +390,26 @@ function dlgLogin(){
   el.addEventListener('click',e=>{const k=e.target.dataset?.j;if(k!=null){eleg=+k;el.querySelectorAll('[data-j]').forEach(b=>b.classList.toggle('on',b.dataset.j===k))}});
 }
 function dlgMiembro(m){
-  modal(`<h3>${m.nombre?'Editar':'Nuevo'} miembro</h3>Nombre<input id="n" value="${esc(m.nombre)}">Categoría<input id="r" value="${esc(m.rol)}">Nombre corto (opcional, ej. Toledano)<input id="al" value="${esc(m.alias||'')}">`,el=>{
-    const n=q(el,'n').value.trim();if(!n)return false;const rol=q(el,'r').value.trim(),alias=q(el,'al').value.trim();
-    editar(S.datos.miembros.some(x=>x.id===m.id)?cambiarMiembro(m.id,x=>({...x,nombre:n,rol,alias})):guardarMiembro({...m,nombre:n,rol,alias}),(S.datos.miembros.some(x=>x.id===m.id)?'editó al miembro ':'añadió al miembro ')+n)});
+  modal(`<h3>${m.nombre?'Editar':'Nuevo'} miembro</h3>Nombre y siglas (ej. Santiago A.M.)<input id="n" value="${esc(m.nombre)}">Categoría<input id="r" value="${esc(m.rol)}">Indicativo (ej. J-25)<input id="al" value="${esc(m.indicativo||'')}">`,el=>{
+    const n=q(el,'n').value.trim();if(!n)return false;const rol=q(el,'r').value.trim(),indicativo=q(el,'al').value.trim();
+    editar(S.datos.miembros.some(x=>x.id===m.id)?cambiarMiembro(m.id,x=>({...x,nombre:n,rol,indicativo})):guardarMiembro({...m,nombre:n,rol,indicativo}),(S.datos.miembros.some(x=>x.id===m.id)?'editó al miembro ':'añadió al miembro ')+n)});
 }
 /* Servicio extra: lo cubre alguien ajeno a la rueda. Queda registrado y NO mueve la rueda. */
 function dlgExtra(){
-  const d=S.datos,s=sv(d,S.sel)||d.servicios[0],t=new Date();
+  const d=S.datos,t=new Date();let sid=d.servicios[0].id;
   const f=iso(t.getFullYear(),t.getMonth()+1,t.getDate()),h=pad(t.getHours())+':'+pad(t.getMinutes());
   const prev=[...new Set(d.historial.filter(r=>r.extra).map(r=>r.externo))].slice(0,12);
   let turnoSel='';
-  const el=modal(`<h3>Servicio extra · ${esc(s.nombre)}</h3><div class="sub">Lo cubre alguien de fuera de la rueda. Queda en el historial y la rueda no se mueve.</div>
+  const el=modal(`<h3>Servicio extra</h3><div class="sub">Lo cubre alguien de fuera de la rueda. Queda en el historial y la rueda no se mueve.</div>
+  <div class="chips">${d.servicios.map((s,i)=>`<button class="chip ${i==0?'on':''}" data-sv="${s.id}">${esc(s.icono)} ${esc(s.nombre)}</button>`).join('')}</div>
   Quién lo cubre<input id="nom" placeholder="Nombre">${prev.length?`<div class="chips">${prev.map((n,i)=>`<button class="chip" data-pn="${i}">${esc(n)}</button>`).join('')}</div>`:''}
   Fecha<input id="f" type="date" value="${f}">Hora<input id="h" type="time" value="${h}">
-  ${s.automatico?`<div class="sub">Turno que cubre (la rueda no girará en ese turno). Una noche va en el día en que empieza.</div><div class="chips">${[['','Ninguno'],['M','Mañana '+horario('M')],['T','Tarde '+horario('T')],['N','Noche '+horario('N')]].map(x=>`<button class="chip ${x[0]===''?'on':''}" data-tu="${x[0]}">${x[1]}</button>`).join('')}</div>`:''}
+  ${d.automatico?`<div class="sub">Turno que cubre (la rueda no girará en ese turno). Una noche va en el día en que empieza.</div><div class="chips">${[['','Ninguno'],['M','Mañana '+horario('M')],['T','Tarde '+horario('T')],['N','Noche '+horario('N')]].map(x=>`<button class="chip ${x[0]===''?'on':''}" data-tu="${x[0]}">${x[1]}</button>`).join('')}</div>`:''}
   Nota (opcional)<input id="nota">`,el=>{
     const nom=q(el,'nom').value.trim(),fv=q(el,'f').value,hv=q(el,'h').value;if(!nom||!fv||!hv)return false;
-    editar(registrarExtra(s.id,nom,fv,hv,turnoSel,q(el,'nota').value.trim()),'registró SERVICIO EXTRA en '+s.nombre+': '+nom+' ('+fmtL(fv)+' '+hv+')')},'Registrar');
-  el.addEventListener('click',e=>{const pn=e.target.dataset?.pn,tu=e.target.dataset?.tu;
+    editar(registrarExtra(sid,nom,fv,hv,turnoSel,q(el,'nota').value.trim()),'registró SERVICIO EXTRA en '+sv(d,sid).nombre+': '+nom+' ('+fmtL(fv)+' '+hv+')')},'Registrar');
+  el.addEventListener('click',e=>{const pn=e.target.dataset?.pn,tu=e.target.dataset?.tu,sx=e.target.dataset?.sv;
+    if(sx){sid=sx;el.querySelectorAll('[data-sv]').forEach(b=>b.classList.toggle('on',b.dataset.sv===sx))}
     if(pn!=null)q(el,'nom').value=prev[+pn];
     if(tu!=null){turnoSel=tu;el.querySelectorAll('[data-tu]').forEach(b=>b.classList.toggle('on',b.dataset.tu===tu))}});
 }
@@ -434,19 +422,9 @@ function dlgAusencia(mid){
     editar(cambiarMiembro(mid,x=>{x.ausencias.push({desde:dv,hasta:hv,motivo});return x}),'añadió ausencia a '+corto(m)+': '+motivo+' ('+fmtL(dv)+'→'+fmtL(hv)+')')});
   el.addEventListener('click',e=>{const mo=e.target.dataset?.mo;if(mo){motivo=mo;el.querySelectorAll('[data-mo]').forEach(b=>b.classList.toggle('on',b.dataset.mo===mo))}});
 }
-function dlgServicio(s){
-  const d=S.datos;
-  modal(`<h3>${s.nombre?'Editar':'Nuevo'} servicio</h3>Nombre<input id="n" value="${esc(s.nombre)}">Descripción<input id="de" value="${esc(s.detalle)}">Icono (emoji)<input id="i" value="${esc(s.icono)}" maxlength="4">Titular fijo (opcional)<select id="f"><option value="">Ninguno</option>${d.miembros.map(m=>`<option value="${m.id}" ${m.id===s.fijoId?'selected':''}>${esc(m.nombre)}</option>`).join('')}</select>`,el=>{
-    const n=q(el,'n').value.trim().toUpperCase();if(!n)return false;
-    const v={nombre:n,detalle:q(el,'de').value.trim(),icono:q(el,'i').value||'📌',fijoId:q(el,'f').value||null};
-    editar(cambiarServicio(s,x=>({...x,...v})),(s.nombre?'editó el servicio ':'añadió el servicio ')+v.nombre)});
-}
-
-// ───────── eventos ─────────
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b)return;
   const a=b.dataset.a,id=b.dataset.id,v=b.dataset.v,d=S.datos;
-  const s=d&&(sv(d,S.sel)||d.servicios[0]);
   switch(a){
     case'tok':{const t=document.getElementById('tk').value.trim();if(!t)return;token=t;try{S.datos=await cargar(CFG.branch);ls.set('token',t);S.estado='✔ Actualizado'}catch(x){token=null;document.getElementById('tke').textContent='Código no válido ('+x.message+')';return}
       render();break}
@@ -456,31 +434,27 @@ document.addEventListener('click',async e=>{
     case'tab':S.tab=+v;S.log=false;render();break;
     case'vmi':S.vmi=!S.vmi;render();break;
     case'vlog':S.log=v==='1';if(S.log)cargarCambios();else render();break;
-    case'sel':S.sel=id;render();break;
     case'reg':dlgReg(id);break;
-    case'undo':editar(deshacer(s.id),'deshizo el último registro de '+s.nombre);break;
+    case'undo':editar(deshacer(),'deshizo el último registro');break;
     case'anio':S.cy+=+v;render();break;
     case'mes':S.cm=+v;render();break;
     case'dia':S.cd=+v;dlgDia(d);break;
-    case'mv':editar(mover(s.id,id,+v),'movió a '+corto(mi(d,id))+(+v<0?' hacia arriba en ':' hacia abajo en ')+s.nombre);break;
-    case'tm':{const sid=b.dataset.s;editar(cambiarMiembro(id,m=>({...m,servicios:m.servicios.includes(sid)?m.servicios.filter(x=>x!==sid):[...m.servicios,sid]})),(mi(d,id).servicios.includes(sid)?'quitó a '+corto(mi(d,id))+' de ':'añadió a '+corto(mi(d,id))+' en ')+sv(d,sid).nombre);break}
+    case'mv':editar(mover(id,+v),'movió a '+corto(mi(d,id))+(+v<0?' hacia arriba':' hacia abajo')+' en la rueda');break;
     case'hn':editar(alternarHoyNoEsta(id,isoA(ahoraAhora())),(ausenteEl(mi(d,id),isoA(ahoraAhora()))?'quitó «Hoy no está» a ':'marcó «Hoy no está» a ')+mi(d,id).nombre);break;
     case'extra':dlgExtra();break;
     case'aus':dlgAusencia(id);break;
     case'xa':editar(cambiarMiembro(id,m=>{const k=m.ausencias.findIndex(a=>a.desde===b.dataset.d&&a.hasta===b.dataset.h&&a.motivo===b.dataset.mo);if(k>=0)m.ausencias.splice(k,1);return m}),'quitó la ausencia de '+corto(mi(d,id))+' ('+b.dataset.mo+' '+fmtL(b.dataset.d)+'→'+fmtL(b.dataset.h)+')');break;
     case'em':dlgMiembro(mi(d,id));break;
-    case'nm':dlgMiembro({id:'m'+Date.now(),nombre:'',rol:'Policía',servicios:d.servicios.map(x=>x.id)});break;
-    case'bm':if(confirm('¿Eliminar a '+mi(d,id).nombre+'? Dejará de aparecer en todas las ruedas.'))editar(borrarMiembro(id),'eliminó al miembro '+mi(d,id).nombre);break;
-    case'es':dlgServicio(sv(d,id));break;
-    case'ns':dlgServicio({id:'s'+Date.now(),nombre:'',detalle:'',icono:'📌',fijoId:null,fijoPresente:true});break;
-    case'bs':if(confirm('¿Eliminar '+sv(d,id).nombre+'? Se borrará su rueda y su historial.'))editar(borrarServicio(id),'eliminó el servicio '+sv(d,id).nombre);break;
+    case'nm':dlgMiembro({id:'m'+Date.now(),nombre:'',rol:'Policía',indicativo:'',servicios:d.servicios.map(x=>x.id)});break;
+    case'bm':if(confirm('¿Eliminar a '+mi(d,id).nombre+'? Dejará de aparecer en la rueda.'))editar(borrarMiembro(id),'eliminó al miembro '+mi(d,id).nombre);break;
   }
 });
 document.addEventListener('change',e=>{
-  const b=e.target.closest('[data-a=fijo],[data-a=auto]');if(!b)return;
-  const d=S.datos,s=sv(d,S.sel)||d.servicios[0];
-  if(b.dataset.a==='fijo')editar(cambiarServicio(s,x=>({...x,fijoPresente:b.checked})),'marcó que '+corto(mi(d,s.fijoId))+(b.checked?' está':' no está')+' disponible en '+s.nombre);
-  else editar(activarAuto(b.dataset.id,b.checked,ahoraAhora()),(b.checked?'activó':'desactivó')+' el avance automático en '+sv(d,b.dataset.id).nombre);
+  const b=e.target.closest('[data-a=enr],[data-a=auto]');if(!b)return;
+  const d=S.datos;
+  if(b.dataset.a==='enr'){const id=b.dataset.id,on=b.checked;
+    editar(cambiarMiembro(id,m=>({...m,servicios:on?d.servicios.map(x=>x.id):[]})),(on?'añadió a ':'quitó a ')+corto(mi(d,id))+(on?' a la rueda':' de la rueda'))}
+  else editar(activarAuto(b.checked,ahoraAhora()),(b.checked?'activó':'desactivó')+' el avance automático');
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refrescar()});
 render();refrescar();
